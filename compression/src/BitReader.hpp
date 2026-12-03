@@ -15,6 +15,15 @@ public:
 
     uint64_t get_bits(unsigned count);
 
+    /// true iff at least count bits remain; count <= 56
+    [[nodiscard]] bool has_bits(unsigned count) noexcept;
+
+    /// next count bits, not consumed; requires has_bits(count)
+    [[nodiscard]] uint64_t peek_bits(unsigned count) const noexcept;
+
+    /// count <= bits seen by peek_bits
+    void skip_bits(unsigned count) noexcept;
+
 private:
     static constexpr unsigned kBufferBits = 64;
     static constexpr unsigned kRefillLimit = kBufferBits - 8;

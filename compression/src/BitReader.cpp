@@ -46,6 +46,25 @@ uint64_t BitReader::get_bits(const unsigned count) {
     return value;
 }
 
+bool BitReader::has_bits(const unsigned count) noexcept {
+    CHECK(count <= kRefillLimit);
+    if (cnt_ < count) [[unlikely]] {
+        refill();
+    }
+    return cnt_ >= count;
+}
+
+uint64_t BitReader::peek_bits(const unsigned count) const noexcept {
+    CHECK(count >= 1 && count <= kBufferBits);
+    return buf_ >> (kBufferBits - count);
+}
+
+void BitReader::skip_bits(const unsigned count) noexcept {
+    CHECK(count <= cnt_);
+    buf_ <<= count;
+    cnt_ -= count;
+}
+
 void BitReader::refill() noexcept {
     CHECK(cnt_ <= kRefillLimit);
     const std::span<const uint8_t> bytes = in_.buffer();

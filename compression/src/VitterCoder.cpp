@@ -37,6 +37,7 @@ VitterCoder::VitterCoder(std::uint32_t alphabet_size) {
     alpha_.resize(static_cast<std::size_t>(n_) + 1);
     rep_.resize(static_cast<std::size_t>(n_) + 1);
     known_paths_.resize(static_cast<std::size_t>(n_) + 1, KnownPath{.shape_version = 0, .length = 0, .bits = 0});
+    known_prefixes_.resize(std::size_t{1} << kPrefixBits, KnownPrefix{.shape_version = 0, .node = 0, .length = 0});
 
     reset();
 }
@@ -271,6 +272,15 @@ std::uint32_t VitterCoder::decode_one(BitReader& in) {
     const std::uint32_t* const NB = nb();
 
     std::uint32_t q = (unseen == n) ? n : z_;
+    if (q > n && in.has_bits(kPrefixBits)) [[likely]] {
+        const std::uint64_t prefix = in.peek_bits(kPrefixBits);
+        KnownPrefix& known = known_prefixes_[prefix];
+        if (known.shape_version != shape_version_) {
+            known = descend_prefix(B, NB, q, prefix);
+        }
+        q = known.node;
+        in.skip_bits(known.length);
+    }
     while (q > n) {
         q = find_child(B, NB, q, in.get_bit());
     }
@@ -292,6 +302,17 @@ std::uint32_t VitterCoder::decode_one(BitReader& in) {
 }
 
 std::uint32_t VitterCoder::decode(BitReader& in) { return decode_one(in); }
+
+VitterCoder::KnownPrefix VitterCoder::descend_prefix(const Block* const B, const std::uint32_t* const NB,
+                                                     std::uint32_t q, const std::uint64_t bits) const noexcept {
+    const std::uint32_t n = n_;
+    std::uint32_t length = 0;
+    while (q > n && length < kPrefixBits) {
+        ++length;
+        q = find_child(B, NB, q, static_cast<std::uint32_t>(bits >> (kPrefixBits - length)) & 1u);
+    }
+    return {.shape_version = shape_version_, .node = q, .length = length};
+}
 
 // ----------------------------------------------------------------------------
 //  Model update

@@ -231,6 +231,18 @@ private:
     [[nodiscard]] const KnownPath* path_to_leaf(std::uint32_t q) const noexcept;
     [[gnu::noinline]] void put_long_path(std::uint32_t q, BitWriter& out) noexcept;
 
+    /// known_prefixes_[bits]: root --bits[0, length)--> node, valid while shape_version == shape_version_
+    struct KnownPrefix {
+        std::uint32_t shape_version; // 0: never computed
+        std::uint32_t node;
+        std::uint32_t length;
+    };
+    static constexpr unsigned kPrefixBits = 8;
+
+    /// length = min(kPrefixBits, depth of the leaf reached from q along bits)
+    [[nodiscard]] KnownPrefix descend_prefix(const Block* B, const std::uint32_t* NB, std::uint32_t q,
+                                             std::uint64_t bits) const noexcept;
+
     // Shared body of decode(). Always inlined: it is three instructions plus
     // the descent, and a call here would cost more than the body.
     [[nodiscard, gnu::always_inline]] std::uint32_t decode_one(BitReader& in);
@@ -254,6 +266,7 @@ private:
     // trading symbols. 32 bits suffice for the same reason the weights do.
     std::uint32_t shape_version_ = 0;
     mutable std::vector<KnownPath> known_paths_; // leaf node -> its path, indexed 1 .. n
+    std::vector<KnownPrefix> known_prefixes_;    // next kPrefixBits input bits -> where they lead
 };
 
 // ============================================================================
