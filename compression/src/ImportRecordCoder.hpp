@@ -12,12 +12,12 @@ struct ImportState {
     DistanceTable id_table;
     VitterModel id_model;
 
-    LiteralCoder literals;
+    LiteralCoder literal_coder;
 
     explicit ImportState(const ImportRecordParams &params, const LiteralParams &literal_params, uint32_t variable_count)
         : id_table({params.id_table, 0, Params::kMaxIdDelta}),
           id_model(id_table.bucket_count()),
-          literals(literal_params, variable_count) {
+          literal_coder(literal_params, variable_count) {
     }
 };
 

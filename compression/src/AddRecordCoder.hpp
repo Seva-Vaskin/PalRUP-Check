@@ -14,15 +14,15 @@ struct AddState {
     DistanceTable jump_table;
     VitterModel jump_model;
 
-    LiteralCoder literals;
-    HintCoder hints;
+    LiteralCoder literal_coder;
+    HintCoder hint_coder;
 
     explicit AddState(const Params &params)
         : thread_count(params.thread_count),
           jump_table({params.add_record.jump_table, 0, Params::kMaxIdDelta}),
           jump_model(jump_table.bucket_count()),
-          literals(params.literals, params.variable_count),
-          hints(params.hints, params.cache) {
+          literal_coder(params.literals, params.variable_count),
+          hint_coder(params.hints, params.cache) {
     }
 };
 

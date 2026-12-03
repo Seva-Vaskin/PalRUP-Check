@@ -28,17 +28,17 @@ struct RecordState {
     RecencyCache literal_cache;
 
     VitterModel tag_model;
-    AddCoder add_record;
-    ImportCoder import_record;
-    DeleteCoder delete_record;
+    AddCoder add_coder;
+    ImportCoder import_coder;
+    DeleteCoder delete_coder;
 
     explicit RecordState(const Params &params)
         : clause_id_cache(params.cache.cache_bits),
           literal_cache(params.literals.cache_bits),
           tag_model(Params::kRecordTagCount),
-          add_record(params),
-          import_record(params),
-          delete_record(params) {
+          add_coder(params),
+          import_coder(params),
+          delete_coder(params) {
         prefill_with_formula_ids(clause_id_cache, params.clause_count);
     }
 };

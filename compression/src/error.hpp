@@ -26,6 +26,15 @@ inline void invariant_violation(
 #define CHECK(expr) \
     ((expr) ? (void)0 : invariant_violation(#expr))
 
+#ifdef NDEBUG
+inline constexpr bool kDebugChecks = false;
+#else
+inline constexpr bool kDebugChecks = true;
+#endif
+
+#define DEBUG_CHECK(expr) \
+    (kDebugChecks ? CHECK(expr) : (void)0)
+
 
 class OperationError : public std::runtime_error {
 public:

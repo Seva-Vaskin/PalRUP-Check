@@ -78,6 +78,8 @@ public:
 
     [[nodiscard]] std::span<Match> find_matches(std::span<const uint64_t> tokens, std::span<Match> output) const;
 
+    [[nodiscard]] bool has_match(std::span<const uint64_t> tokens) const;
+
     void insert(std::span<const uint64_t> tokens);
 
 private:
@@ -92,6 +94,10 @@ private:
     static constexpr Config check_config(const Config &config);
 
     [[nodiscard]] uint32_t match_length(uint64_t pos, std::span<const uint64_t> tokens, uint64_t length_limit) const;
+
+    [[nodiscard]] uint64_t chain_head(std::span<const uint64_t> tokens) const noexcept;
+
+    [[nodiscard]] uint64_t previous_in_chain(uint64_t position) const noexcept;
 
     void update_hash(uint64_t start_pos);
 };

@@ -11,7 +11,7 @@ void ImportRecordEncoder::encode(const ImportRecord &record, RecencyCache &claus
     const uint64_t delta = zigzag_encode(static_cast<int64_t>(record.id.value - state_.prev_id));
     state_.id_table.encode(delta, state_.id_model, out);
     state_.prev_id = record.id.value;
-    state_.literals.encode(record.literals, literal_cache, out);
+    state_.literal_coder.encode(record.literals, literal_cache, out);
     clause_id_cache.insert(record.id.value);
 }
 
@@ -24,6 +24,6 @@ void ImportRecordDecoder::decode(BitReader &in, RecencyCache &clause_id_cache, R
     const uint64_t delta = state_.id_table.decode(state_.id_model, in);
     out.id = ClauseId{state_.prev_id + static_cast<uint64_t>(zigzag_decode(delta))};
     state_.prev_id = out.id.value;
-    state_.literals.decode(in, literal_cache, out.literals);
+    state_.literal_coder.decode(in, literal_cache, out.literals);
     clause_id_cache.insert(out.id.value);
 }

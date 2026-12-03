@@ -90,7 +90,7 @@ void DeleteRecordDecoder::decode(BitReader &in, RecencyCache &cache, DeleteRecor
                 throw OperationError("delete decoder: corrupt stream (gap before any group)");
             }
             const auto bucket = symbol - state_.thread_count;
-            local_id += state_.gaps_table.decode_extra(bucket, in) + 1;
+            local_id += state_.gaps_table.read_value_in_bucket(bucket, in) + 1;
         }
 
         if (out.ids.size() == Params::kMaxListLength) {

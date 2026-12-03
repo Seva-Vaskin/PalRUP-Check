@@ -55,7 +55,7 @@ public:
 
     uint64_t decode(VitterDecoder& model, BitReader &in) const;
 
-    uint64_t decode_extra(uint32_t bucket, BitReader &in) const;
+    [[nodiscard]] uint64_t read_value_in_bucket(uint32_t bucket, BitReader &in) const;
 
 private:
     [[nodiscard]] uint32_t extra_bits(uint32_t bucket, uint64_t value) const noexcept;

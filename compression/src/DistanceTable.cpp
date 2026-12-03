@@ -137,10 +137,10 @@ std::optional<uint32_t> DistanceTable::cost_if_below(const uint64_t value, const
 
 uint64_t DistanceTable::decode(VitterDecoder &model, BitReader &in) const {
     const uint32_t bucket = model.decode(in);
-    return decode_extra(bucket, in);
+    return read_value_in_bucket(bucket, in);
 }
 
-uint64_t DistanceTable::decode_extra(uint32_t bucket, BitReader &in) const {
+uint64_t DistanceTable::read_value_in_bucket(uint32_t bucket, BitReader &in) const {
     CHECK(bucket < bucket_count());
     if (bucket == escape_bucket()) [[unlikely]] {
         return max_value() + 1 + get_escape(in);

@@ -109,6 +109,14 @@ uint32_t LZWindow::match_length(const uint64_t pos,
     return length;
 }
 
+uint64_t LZWindow::chain_head(const std::span<const uint64_t> tokens) const noexcept {
+    return head_[hash2(tokens[0], tokens[1]) & hash_mask_];
+}
+
+uint64_t LZWindow::previous_in_chain(const uint64_t position) const noexcept {
+    return prev_[position & window_mask_];
+}
+
 LZWindow::LZWindow(const Config &config) : config_(check_config(config)),
                                            window_mask_((1u << config.window_log) - 1u),
                                            hash_mask_((1u << config.hash_bits) - 1u),
@@ -126,32 +134,54 @@ std::span<LZWindow::Match> LZWindow::find_matches(std::span<const uint64_t> toke
     const uint64_t length_limit = std::min<uint64_t>(config_.max_match, tokens.size());
 
     uint32_t match_count = 0;
-    uint32_t best_match = MIN_MATCH - 1;
+    uint32_t best_length = MIN_MATCH - 1;
 
-    uint64_t cur = head_[hash2(tokens[0], tokens[1]) & hash_mask_];
+    uint64_t position = chain_head(tokens);
 
     for (uint32_t probe = 0; probe < config_.max_search_depth; probe++) {
-        if (cur == NO_POSITION) break;
+        if (position == NO_POSITION) break;
 
-        uint64_t distance = history_.total() - cur;
+        uint64_t distance = history_.total() - position;
         if (distance > window_size) break;
 
-        const uint32_t length = match_length(cur, tokens, std::min(distance, length_limit));
+        const uint32_t length = match_length(position, tokens, std::min(distance, length_limit));
 
-        if (length > best_match) {
-            best_match = length;
+        if (length > best_length) {
+            best_length = length;
             CHECK(match_count < output.size());
 
             output[match_count++] = Match{.length = length, .distance = static_cast<uint32_t>(distance)};
             if (length >= config_.nice_match || length >= length_limit) break;
         }
 
-        const uint64_t next = prev_[cur & window_mask_];
-        if (next >= cur) break;
-        cur = next;
+        const uint64_t previous = previous_in_chain(position);
+        if (previous >= position) break;
+        position = previous;
     }
 
     return output.first(match_count);
+}
+
+bool LZWindow::has_match(const std::span<const uint64_t> tokens) const {
+    if (tokens.size() < MIN_MATCH) {
+        return false;
+    }
+
+    uint64_t position = chain_head(tokens);
+
+    for (uint32_t probe = 0; probe < config_.max_search_depth; probe++) {
+        if (position == NO_POSITION) break;
+
+        const uint64_t distance = history_.total() - position;
+        if (distance > history_.capacity()) break;
+
+        if (match_length(position, tokens, std::min(distance, MIN_MATCH)) == MIN_MATCH) return true;
+
+        const uint64_t previous = previous_in_chain(position);
+        if (previous >= position) break;
+        position = previous;
+    }
+    return false;
 }
 
 void LZWindow::insert(const std::span<const uint64_t> tokens) {

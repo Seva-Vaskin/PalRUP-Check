@@ -18,8 +18,8 @@ void AddRecordEncoder::encode_update(const ClauseId id, BitWriter &out) {
 void AddRecordEncoder::encode(const AddRecord &record, RecencyCache &clause_id_cache, RecencyCache &literal_cache,
                               BitWriter &out) {
     CHECK(!needs_update(record.id));
-    state_.literals.encode(record.literals, literal_cache, out);
-    state_.hints.encode(record.hints, record.id.value, clause_id_cache, out);
+    state_.literal_coder.encode(record.literals, literal_cache, out);
+    state_.hint_coder.encode(record.hints, record.id.value, clause_id_cache, out);
     clause_id_cache.insert(record.id.value);
     state_.next_id = record.id.value + state_.thread_count;
 }
@@ -35,8 +35,8 @@ void AddRecordDecoder::decode_update(BitReader &in) {
 void AddRecordDecoder::decode(BitReader &in, RecencyCache &clause_id_cache, RecencyCache &literal_cache,
                               AddRecord &out) {
     out.id = ClauseId{state_.next_id};
-    state_.literals.decode(in, literal_cache, out.literals);
-    state_.hints.decode(out.id.value, clause_id_cache, in, out.hints);
+    state_.literal_coder.decode(in, literal_cache, out.literals);
+    state_.hint_coder.decode(out.id.value, clause_id_cache, in, out.hints);
     clause_id_cache.insert(out.id.value);
     state_.next_id = out.id.value + state_.thread_count;
 }

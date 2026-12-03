@@ -10,19 +10,34 @@ MatchEncoder::MatchEncoder(const LZParams &params)
       scratch_candidates_(params.window.max_search_depth) {
 }
 
-std::optional<LZWindow::Match> MatchEncoder::best(const std::span<const uint64_t> tokens,
-                                                  const std::span<const uint64_t> single_prefix,
-                                                  const VitterEncoder &model) const {
-    CHECK(single_prefix.size() == tokens.size() + 1);
+void MatchEncoder::begin_list(const std::span<const uint64_t> tokens) {
+    DEBUG_CHECK(!list_open_);
+    size_t position = 0;
+    while (position < tokens.size() && !window_.has_match(tokens.subspan(position))) {
+        ++position;
+    }
+    list_open_ = true;
+    tokens_ = tokens;
+    first_matchable_position_ = position;
+    single_cost_before_.resize(tokens.size() + 1);
+    std::fill_n(single_cost_before_.begin(), first_matchable_position_ + 1, 0);
+    if constexpr (kDebugChecks) {
+        std::fill(single_cost_before_.begin() + first_matchable_position_ + 1, single_cost_before_.end(), kCostNotSet);
+    }
+}
+
+std::optional<LZWindow::Match> MatchEncoder::most_saving_match_at(const size_t position,
+                                                                  const VitterEncoder &model) const {
     std::optional<LZWindow::Match> best;
     int64_t best_saving = 0;
-    for (const LZWindow::Match &m: window_.find_matches(tokens, scratch_candidates_)) {
-        const auto singles = static_cast<int64_t>(single_prefix[m.length] - single_prefix[0]);
-        const int64_t match = state_.length_table.cost(m.length, model)
-                              + state_.distance_table.cost(m.distance, state_.distance_model);
-        if (singles - match > best_saving) {
-            best_saving = singles - match;
-            best = m;
+    for (const LZWindow::Match &candidate: window_.find_matches(tokens_.subspan(position), scratch_candidates_)) {
+        const auto singles_cost = static_cast<int64_t>(single_cost_before_[position + candidate.length]
+                                                       - single_cost_before_[position]);
+        const int64_t match_cost = state_.length_table.cost(candidate.length, model)
+                                   + state_.distance_table.cost(candidate.distance, state_.distance_model);
+        if (singles_cost - match_cost > best_saving) {
+            best_saving = singles_cost - match_cost;
+            best = candidate;
         }
     }
     return best;
@@ -33,8 +48,10 @@ void MatchEncoder::encode(const LZWindow::Match match, VitterEncoder &model, Bit
     state_.distance_table.encode(match.distance, state_.distance_model, out);
 }
 
-void MatchEncoder::insert(const std::span<const uint64_t> line) {
-    window_.insert(line);
+void MatchEncoder::end_list() {
+    DEBUG_CHECK(list_open_ && cost_before_is_set(tokens_.size()));
+    window_.insert(tokens_);
+    list_open_ = false;
 }
 
 MatchDecoder::MatchDecoder(const LZParams &params)
@@ -42,8 +59,8 @@ MatchDecoder::MatchDecoder(const LZParams &params)
       history_(params.window.window_log) {
 }
 
-void MatchDecoder::decode(const uint32_t symbol, BitReader &in, std::vector<uint64_t> &out) {
-    const uint64_t length = state_.length_table.decode_extra(symbol, in);
+void MatchDecoder::decode(const uint32_t length_bucket, BitReader &in, std::vector<uint64_t> &out) {
+    const uint64_t length = state_.length_table.read_value_in_bucket(length_bucket, in);
     const uint64_t distance = state_.distance_table.decode(state_.distance_model, in);
 
     const uint64_t reach = std::min(history_.total(), history_.capacity());
@@ -57,6 +74,6 @@ void MatchDecoder::decode(const uint32_t symbol, BitReader &in, std::vector<uint
     }
 }
 
-void MatchDecoder::insert(const std::span<const uint64_t> line) {
-    history_.insert(line);
+void MatchDecoder::end_list(const std::span<const uint64_t> tokens) {
+    history_.insert(tokens);
 }
