@@ -33,10 +33,12 @@ bool DistanceTable::Config::valid() const noexcept {
     return ok;
 }
 
-DistanceTable::DistanceTable(const Config &config, const uint64_t min_value,
-                             const uint64_t max_value) : buckets_(), min_value_(min_value),
-                                                         max_value_(max_value) {
-    CHECK(min_value_ <= max_value);
+DistanceTable::DistanceTable(const Spec &spec)
+    : buckets_(),
+      min_value_(spec.min_value),
+      max_value_(spec.max_value) {
+    const Config &config = spec.config;
+    CHECK(min_value_ <= max_value_);
     CHECK(max_value_ < (uint64_t{1} << 63));
     CHECK(config.groups_per_level >= 1);
 

@@ -21,12 +21,18 @@ public:
         }
     };
 
+    struct Spec {
+        Config config;
+        uint64_t min_value;
+        uint64_t max_value;
+    };
+
     struct Bucket {
         uint64_t start;
         uint32_t extra_bits;
     };
 
-    explicit DistanceTable(const Config &config, uint64_t min_value, uint64_t max_value);
+    explicit DistanceTable(const Spec &spec);
 
     [[nodiscard]] uint64_t min_value() const noexcept;
 

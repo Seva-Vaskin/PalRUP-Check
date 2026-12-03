@@ -36,14 +36,14 @@ struct HintState {
         : matches(params.lz),
           match_zone(matches.zone_size()),
 
-          rank_table(cache.rank_table, 0, (uint64_t{1} << cache.cache_bits) - 1),
+          rank_table({cache.rank_table, 0, (uint64_t{1} << cache.cache_bits) - 1}),
           delta_zone(match_zone + rank_table.bucket_count()),
 
-          first_table(params.first_table, 0, Params::kMaxIdDelta),
+          first_table({params.first_table, 0, Params::kMaxIdDelta}),
           first_end(delta_zone + first_table.bucket_count()),
           first_model(first_end + 1),
 
-          rest_table(params.rest_table, 0, Params::kMaxIdDelta),
+          rest_table({params.rest_table, 0, Params::kMaxIdDelta}),
           rest_end(delta_zone + rest_table.bucket_count()),
           rest_model(rest_end + 1) {
     }

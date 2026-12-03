@@ -18,11 +18,11 @@ struct DeleteState {
     explicit DeleteState(const DeleteRecordParams &params, const uint32_t thread_count)
         : thread_count(thread_count),
 
-          gaps_table(params.gaps_table, 0, Params::kMaxIdDelta),
+          gaps_table({params.gaps_table, 0, Params::kMaxIdDelta}),
           end(thread_count + gaps_table.bucket_count()),
           gaps_and_threads_model(end + 1),
 
-          first_table(params.first_table, 0, Params::kMaxIdDelta),
+          first_table({params.first_table, 0, Params::kMaxIdDelta}),
           first_model(first_table.bucket_count()) {
     }
 };

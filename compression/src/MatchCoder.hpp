@@ -15,8 +15,8 @@ struct MatchState {
     VitterModel distance_model;
 
     explicit MatchState(const LZParams &params)
-        : length_table(params.length_table, LZWindow::MIN_MATCH, params.window.max_match),
-          distance_table(params.distance_table, 1, uint64_t{1} << params.window.window_log),
+        : length_table({params.length_table, LZWindow::MIN_MATCH, params.window.max_match}),
+          distance_table({params.distance_table, 1, uint64_t{1} << params.window.window_log}),
           distance_model(distance_table.bucket_count()) {
     }
 
