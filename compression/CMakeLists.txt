@@ -57,6 +57,10 @@ add_library(palrup-compression STATIC
         src/PalRupCompression.hpp
         src/MatchCoder.cpp
         src/MatchCoder.hpp
+        src/FenwickTree.cpp
+        src/FenwickTree.hpp
+        src/CountingBitset.cpp
+        src/CountingBitset.hpp
         src/RecencyCache.cpp
         src/RecencyCache.hpp
 )

@@ -4,44 +4,7 @@
 #include <optional>
 #include <vector>
 
-class FenwickTree {
-public:
-    explicit FenwickTree(uint32_t size);
-
-    void add(uint32_t position, int32_t delta);
-
-    void clear();
-
-    [[nodiscard]] uint32_t prefix_sum(uint32_t position) const;
-
-    [[nodiscard]] uint32_t first_position_with_prefix_sum(uint32_t sum) const;
-
-private:
-    std::vector<int32_t> tree_;
-};
-
-class CountingBitset {
-public:
-    explicit CountingBitset(uint32_t limit);
-
-    void insert(uint32_t x);
-
-    void erase(uint32_t x);
-
-    void assign_interval(uint32_t first, uint32_t last);
-
-    [[nodiscard]] bool contains(uint32_t x) const;
-
-    [[nodiscard]] uint32_t count_up_to(uint32_t x) const;
-
-    [[nodiscard]] uint32_t nth(uint32_t n) const;
-
-private:
-    static constexpr uint32_t kWordBits = 64;
-
-    std::vector<uint64_t> words_;
-    FenwickTree word_counts_;
-};
+#include "CountingBitset.hpp"
 
 class RecencyRanking {
 public:
@@ -70,10 +33,6 @@ private:
     uint32_t oldest_stamp_ = 1;
     uint32_t size_ = 0;
 
-    void give_new_stamp(uint32_t slot);
-
-    void drop_stamp(uint32_t slot);
-
     void renumber_stamps();
 };
 
@@ -90,6 +49,7 @@ public:
 private:
     static constexpr uint32_t kEmpty = UINT32_MAX;
     static constexpr uint64_t kSizePerCapacity = 4;
+    static constexpr uint64_t kFibonacciHashMultiplier = 0x9E3779B97F4A7C15;
 
     struct Entry {
         uint64_t key = 0;
