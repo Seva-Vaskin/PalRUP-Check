@@ -18,6 +18,8 @@ public:
 
     void put(uint8_t byte) noexcept;
 
+    void put_vbl(uint64_t value) noexcept;
+
     void flush() noexcept;
 
     void close() noexcept;

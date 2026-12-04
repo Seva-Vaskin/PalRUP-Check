@@ -1,7 +1,6 @@
 #include "PalRupWriter.hpp"
 
 #include "utils.hpp"
-#include "vbl.hpp"
 
 
 void PalRupWriter::write(const Record &record) const noexcept {
@@ -22,20 +21,20 @@ void PalRupWriter::write(const Record &record) const noexcept {
 }
 
 void PalRupWriter::write_id(const ClauseId id) const noexcept {
-    write_vbl(out_, zigzag_encode(static_cast<int64_t>(id.value)));
+    out_.put_vbl(zigzag_encode(static_cast<int64_t>(id.value)));
 }
 
 void PalRupWriter::write_literals(const std::vector<Literal> &literals) const noexcept {
     for (const Literal lit: literals) {
-        write_vbl(out_, zigzag_encode(lit.value));
+        out_.put_vbl(zigzag_encode(lit.value));
     }
-    write_vbl(out_, 0);
+    out_.put_vbl(0);
 }
 
 void PalRupWriter::write_ids(const std::vector<ClauseId> &ids) const noexcept {
     for (const ClauseId id: ids) {
         write_id(id);
     }
-    write_vbl(out_, 0);
+    out_.put_vbl(0);
 }
 

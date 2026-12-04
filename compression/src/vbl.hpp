@@ -6,18 +6,14 @@
 #include "ByteWriter.hpp"
 #include "error.hpp"
 
+inline constexpr size_t kMaxVblBytes = 10;
+
 static void write_vbl(uint64_t value, auto &&put) {
     while (value >= 0x80) {
         put(value | 0x80);
         value >>= 7;
     }
     put(value);
-}
-
-inline void write_vbl(ByteWriter &out, uint64_t value) noexcept {
-    write_vbl(value, [&out](uint64_t v) {
-        out.put(static_cast<uint8_t>(v));
-    });
 }
 
 inline void write_vbl(BitWriter &out, uint64_t value) noexcept {
@@ -54,6 +50,15 @@ static uint64_t read_vbl(auto &&get) {
 }
 
 [[nodiscard]] inline uint64_t read_vbl(ByteReader &in) {
+    const std::span<const uint8_t> buffered = in.buffer();
+    if (buffered.size() >= kMaxVblBytes) [[likely]] {
+        size_t read = 0;
+        const uint64_t value = read_vbl([&buffered, &read] {
+            return buffered[read++];
+        });
+        in.consume(read);
+        return value;
+    }
     return read_vbl([&in] {
         return in.get();
     });

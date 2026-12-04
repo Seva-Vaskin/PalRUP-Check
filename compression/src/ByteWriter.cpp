@@ -1,5 +1,7 @@
 #include "ByteWriter.hpp"
 
+#include "vbl.hpp"
+
 ByteWriter::ByteWriter(std::FILE *file) noexcept : file_(file) {
 }
 
@@ -10,6 +12,15 @@ void ByteWriter::put(const uint8_t byte) noexcept {
         flush();
     }
     buf_[pos_++] = byte;
+}
+
+void ByteWriter::put_vbl(const uint64_t value) noexcept {
+    if (kSize - pos_ < kMaxVblBytes) [[unlikely]] {
+        flush();
+    }
+    write_vbl(value, [this](const uint64_t byte) {
+        buf_[pos_++] = static_cast<uint8_t>(byte);
+    });
 }
 
 void ByteWriter::flush() noexcept {
