@@ -36,12 +36,9 @@ private:
 
     Coding coding_;
     std::vector<uint64_t> scratch_hints_;
-    std::vector<bool> scratch_hint_in_cache_;
     std::vector<uint64_t> scratch_hints_to_cache_;
 
     void load_hints(std::span<const ClauseId> hints);
-
-    void price_single_hints(uint64_t clause_id, const RecencyCache &clause_id_cache);
 
     ALWAYS_INLINE void encode_single_hint(size_t position, uint64_t clause_id, RecencyCache &clause_id_cache,
                                           BitWriter &out);

@@ -42,11 +42,11 @@ struct LZParams {
 };
 
 struct LiteralParams {
-    DistanceTable::Config first_table = {.exact_until = 3072, .groups_per_level = 64};
-    DistanceTable::Config gap_table = {.exact_until = 3072, .groups_per_level = 64};
+    DistanceTable::Config first_table = {.exact_until = 256, .groups_per_level = 64};
+    DistanceTable::Config gap_table = {.exact_until = 256, .groups_per_level = 64};
 
     uint8_t cache_bits = 16;
-    DistanceTable::Config rank_table = {.exact_until = 256, .groups_per_level = 32};
+    DistanceTable::Config rank_table = {.exact_until = 16, .groups_per_level = 8};
 
     LZParams lz;
 
@@ -74,7 +74,7 @@ struct HintParams {
 
 struct CacheParams {
     uint8_t cache_bits = 16;
-    DistanceTable::Config rank_table = {.exact_until = 256, .groups_per_level = 32};
+    DistanceTable::Config rank_table = {.exact_until = 16, .groups_per_level = 8};
 
     void fields(this auto &self, auto &&f) {
         f(self.cache_bits);

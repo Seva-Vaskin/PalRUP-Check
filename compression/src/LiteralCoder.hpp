@@ -17,8 +17,6 @@
 //   VALUE  gap: code - previous code, with 0 before the first code
 //   END    after the last code
 //
-// After the clause, all its codes move to the front of the literal cache.
-
 template<typename VitterModel, typename MatchCoder>
 struct LiteralCoding : ListCoding<VitterModel, MatchCoder> {
     LiteralCoding(const LiteralParams &params, const uint32_t variable_count)
@@ -39,10 +37,9 @@ private:
 
     Coding coding_;
     std::vector<uint64_t> scratch_codes_;
+    std::vector<uint64_t> scratch_single_codes_;
 
     void load_codes(std::span<const Literal> literals);
-
-    void price_single_codes(const RecencyCache &literal_cache);
 
     ALWAYS_INLINE void encode_single_code(size_t position, const RecencyCache &literal_cache, BitWriter &out);
 
@@ -60,6 +57,7 @@ private:
 
     Coding coding_;
     std::vector<uint64_t> scratch_codes_;
+    std::vector<uint64_t> scratch_single_codes_;
 
     [[nodiscard]] uint64_t decode_code_by_rank(uint32_t bucket, const RecencyCache &literal_cache, BitReader &in) const;
 

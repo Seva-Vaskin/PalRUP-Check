@@ -181,27 +181,6 @@ std::span<LZWindow::Match> LZWindow::find_matches(std::span<const uint64_t> toke
     return output.first(match_count);
 }
 
-bool LZWindow::has_match(const std::span<const uint64_t> tokens) const {
-    if (tokens.size() < MIN_MATCH) {
-        return false;
-    }
-
-    uint64_t position = chain_head(tokens);
-
-    for (uint32_t probe = 0; probe < config_.max_search_depth; probe++) {
-        if (position == NO_POSITION) break;
-
-        const uint64_t distance = history_.total() - position;
-        if (distance > history_.capacity()) break;
-
-        if (match_length(position, tokens, std::min(distance, MIN_MATCH)) == MIN_MATCH) return true;
-
-        const uint64_t previous = previous_in_chain(position);
-        if (previous >= position) break;
-        position = previous;
-    }
-    return false;
-}
 
 void LZWindow::insert(const std::span<const uint64_t> tokens) {
     const uint64_t first_new = history_.total();

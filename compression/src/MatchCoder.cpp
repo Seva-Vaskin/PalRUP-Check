@@ -12,35 +12,17 @@ MatchEncoder::MatchEncoder(const LZParams &params)
 
 void MatchEncoder::begin_list(const std::span<const uint64_t> tokens) {
     DEBUG_CHECK(!list_open_);
-    size_t position = 0;
-    while (position < tokens.size() && !window_.has_match(tokens.subspan(position))) {
-        ++position;
-    }
     list_open_ = true;
     tokens_ = tokens;
-    first_matchable_position_ = position;
-    single_cost_before_.resize(tokens.size() + 1);
-    std::fill_n(single_cost_before_.begin(), first_matchable_position_ + 1, 0);
-    if constexpr (kDebugChecks) {
-        std::fill(single_cost_before_.begin() + first_matchable_position_ + 1, single_cost_before_.end(), kCostNotSet);
-    }
 }
 
-std::optional<LZWindow::Match> MatchEncoder::most_saving_match_at(const size_t position,
-                                                                  const VitterEncoder &model) const {
-    std::optional<LZWindow::Match> best;
-    int64_t best_saving = 0;
-    for (const LZWindow::Match &candidate: window_.find_matches(tokens_.subspan(position), scratch_candidates_)) {
-        const auto singles_cost = static_cast<int64_t>(single_cost_before_[position + candidate.length]
-                                                       - single_cost_before_[position]);
-        const int64_t match_cost = state_.length_table.cost(candidate.length, model)
-                                   + state_.distance_table.cost(candidate.distance, state_.distance_model);
-        if (singles_cost - match_cost > best_saving) {
-            best_saving = singles_cost - match_cost;
-            best = candidate;
-        }
+std::optional<LZWindow::Match> MatchEncoder::longest_match_at(const size_t position) const {
+    DEBUG_CHECK(list_open_);
+    const auto candidates = window_.find_matches(tokens_.subspan(position), scratch_candidates_);
+    if (candidates.empty()) {
+        return std::nullopt;
     }
-    return best;
+    return candidates.back();
 }
 
 void MatchEncoder::encode(const LZWindow::Match match, VitterEncoder &model, BitWriter &out) {
@@ -49,7 +31,7 @@ void MatchEncoder::encode(const LZWindow::Match match, VitterEncoder &model, Bit
 }
 
 void MatchEncoder::end_list() {
-    DEBUG_CHECK(list_open_ && cost_before_is_set(tokens_.size()));
+    DEBUG_CHECK(list_open_);
     window_.insert(tokens_);
     list_open_ = false;
 }

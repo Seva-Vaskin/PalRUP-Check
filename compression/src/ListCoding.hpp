@@ -1,7 +1,5 @@
 #pragma once
 
-#include <optional>
-
 #include "DistanceTable.hpp"
 #include "LZ.hpp"
 #include "Params.hpp"
@@ -24,11 +22,6 @@ struct ListCoding {
               end_symbol(value_zone_start + value_table.bucket_count()),
               model(end_symbol + 1) {
         }
-    };
-
-    struct SingleCoding {
-        bool uses_hit;
-        uint32_t cost;
     };
 
     struct Symbol {
@@ -61,22 +54,11 @@ struct ListCoding {
         return position == 0 ? self.first_token_context : self.later_token_context;
     }
 
-    [[nodiscard]] std::optional<LZWindow::Match> match_cheaper_than_singles(const size_t position) const {
-        return match_coder.match_cheaper_than_singles(position, context_at(position).model);
-    }
-
-    [[nodiscard]] SingleCoding cheapest_single_coding(const size_t position, const uint64_t value,
-                                                      const std::optional<uint32_t> cache_rank) const {
+    /// HIT unless VALUE is strictly cheaper
+    [[nodiscard]] bool should_use_hit(const size_t position, const uint64_t value, const uint32_t cache_rank) const {
         const auto &context = context_at(position);
-        if (!cache_rank) {
-            return {.uses_hit = false, .cost = context.value_table.cost(value, context.model, value_zone_start)};
-        }
-        const uint32_t hit_cost = rank_table.cost(*cache_rank, context.model, hit_zone_start);
-        const auto value_cost = context.value_table.cost_if_below(value, context.model, value_zone_start, hit_cost);
-        if (value_cost) {
-            return {.uses_hit = false, .cost = *value_cost};
-        }
-        return {.uses_hit = true, .cost = hit_cost};
+        const uint32_t hit_cost = rank_table.cost(cache_rank, context.model, hit_zone_start);
+        return !context.value_table.cost_if_below(value, context.model, value_zone_start, hit_cost);
     }
 
     void encode_match(const size_t position, const LZWindow::Match match, BitWriter &out) {

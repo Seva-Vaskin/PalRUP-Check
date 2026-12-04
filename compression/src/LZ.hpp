@@ -79,9 +79,8 @@ public:
 
     explicit LZWindow(const Config &config);
 
+    /// candidates in increasing length, so the last one is the longest
     [[nodiscard]] std::span<Match> find_matches(std::span<const uint64_t> tokens, std::span<Match> output) const;
-
-    [[nodiscard]] bool has_match(std::span<const uint64_t> tokens) const;
 
     void insert(std::span<const uint64_t> tokens);
 

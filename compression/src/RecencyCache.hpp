@@ -82,7 +82,8 @@ public:
 
     [[nodiscard]] uint64_t key_at_rank(uint32_t rank) const;
 
-    [[nodiscard]] uint32_t make_most_recent(uint64_t key);
+    /// nullopt if key is not cached
+    [[nodiscard]] std::optional<uint32_t> rank_then_make_most_recent(uint64_t key);
 
     [[nodiscard]] uint64_t make_most_recent_at_rank(uint32_t rank);
 

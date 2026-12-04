@@ -32,23 +32,7 @@ public:
 
     void begin_list(std::span<const uint64_t> tokens);
 
-    /// no match starts before this position, so single costs are needed only from here on
-    [[nodiscard]] size_t first_matchable_position() const noexcept { return first_matchable_position_; }
-
-    /// positions are set in list order from first_matchable_position on, each once
-    void set_single_cost(const size_t position, const uint32_t cost) noexcept {
-        DEBUG_CHECK(list_open_ && cost_before_is_set(position) && !cost_before_is_set(position + 1));
-        single_cost_before_[position + 1] = single_cost_before_[position] + cost;
-    }
-
-    [[nodiscard]] std::optional<LZWindow::Match> match_cheaper_than_singles(const size_t position,
-                                                                            const VitterEncoder &model) const {
-        if (position < first_matchable_position_) {
-            return std::nullopt;
-        }
-        DEBUG_CHECK(list_open_ && cost_before_is_set(tokens_.size()));
-        return most_saving_match_at(position, model);
-    }
+    [[nodiscard]] std::optional<LZWindow::Match> longest_match_at(size_t position) const;
 
     void encode(LZWindow::Match match, VitterEncoder &model, BitWriter &out);
 
@@ -58,20 +42,9 @@ private:
     MatchState<VitterEncoder> state_;
     LZWindow window_;
     mutable std::vector<LZWindow::Match> scratch_candidates_;
-    static constexpr uint64_t kCostNotSet = UINT64_MAX;
 
     bool list_open_ = false;
     std::span<const uint64_t> tokens_;
-    size_t first_matchable_position_ = 0;
-    /// single_cost_before_[k] = cost of tokens [0, k) coded as singles
-    std::vector<uint64_t> single_cost_before_;
-
-    [[nodiscard]] bool cost_before_is_set(const size_t position) const noexcept {
-        return single_cost_before_[position] != kCostNotSet;
-    }
-
-    [[nodiscard]] std::optional<LZWindow::Match> most_saving_match_at(size_t position,
-                                                                      const VitterEncoder &model) const;
 };
 
 class MatchDecoder {

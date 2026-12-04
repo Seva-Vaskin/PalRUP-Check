@@ -19,12 +19,11 @@ void HintEncoder::encode(const std::span<const ClauseId> hints, const uint64_t c
                          RecencyCache &clause_id_cache, BitWriter &out) {
     load_hints(hints);
     coding_.match_coder.begin_list(scratch_hints_);
-    price_single_hints(clause_id, clause_id_cache);
 
     scratch_hints_to_cache_.clear();
     const size_t n = scratch_hints_.size();
     for (size_t position = 0; position < n;) {
-        if (const auto match = coding_.match_cheaper_than_singles(position)) {
+        if (const auto match = coding_.match_coder.longest_match_at(position)) {
             coding_.encode_match(position, *match, out);
             position += match->length;
         } else {
@@ -50,35 +49,18 @@ void HintEncoder::load_hints(const std::span<const ClauseId> hints) {
     }
 }
 
-void HintEncoder::price_single_hints(const uint64_t clause_id, const RecencyCache &clause_id_cache) {
-    const size_t n = scratch_hints_.size();
-    const size_t first_matchable_position = coding_.match_coder.first_matchable_position();
-    scratch_hint_in_cache_.resize(n);
-    for (size_t position = 0; position < n; ++position) {
-        const uint64_t hint = scratch_hints_[position];
-        if (position < first_matchable_position) {
-            scratch_hint_in_cache_[position] = clause_id_cache.contains(hint);
-            continue;
-        }
-        const auto cache_rank = clause_id_cache.rank_of(hint);
-        scratch_hint_in_cache_[position] = cache_rank.has_value();
-        const uint32_t cost = coding_.cheapest_single_coding(position, delta_at(position, clause_id), cache_rank).cost;
-        coding_.match_coder.set_single_cost(position, cost);
-    }
-}
-
 void HintEncoder::encode_single_hint(const size_t position, const uint64_t clause_id, RecencyCache &clause_id_cache,
                                      BitWriter &out) {
     const uint64_t hint = scratch_hints_[position];
     const uint64_t delta = delta_at(position, clause_id);
-    if (!scratch_hint_in_cache_[position]) {
+    const auto cache_rank = clause_id_cache.rank_then_make_most_recent(hint);
+    if (!cache_rank) {
         coding_.encode_value(position, delta, out);
         scratch_hints_to_cache_.push_back(hint);
         return;
     }
-    const uint32_t cache_rank = clause_id_cache.make_most_recent(hint);
-    if (coding_.cheapest_single_coding(position, delta, cache_rank).uses_hit) {
-        coding_.encode_hit(position, cache_rank, out);
+    if (coding_.should_use_hit(position, delta, *cache_rank)) {
+        coding_.encode_hit(position, *cache_rank, out);
     } else {
         coding_.encode_value(position, delta, out);
     }
