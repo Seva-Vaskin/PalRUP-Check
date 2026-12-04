@@ -83,6 +83,10 @@ target_compile_options(palrup-compression
         PRIVATE -Wall -Wextra
 )
 
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    target_compile_options(palrup-compression PRIVATE -mpopcnt)
+endif ()
+
 set_target_properties(palrup-compression PROPERTIES
         CXX_EXTENSIONS OFF
 )

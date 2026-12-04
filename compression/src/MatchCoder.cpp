@@ -68,10 +68,7 @@ void MatchDecoder::decode(const uint32_t length_bucket, BitReader &in, std::vect
         throw OperationError("match decoder: corrupt stream (match out of range)");
     }
 
-    const uint64_t start = history_.total() - distance;
-    for (uint64_t k = 0; k < length; ++k) {
-        out.push_back(history_.token(start + k));
-    }
+    history_.append_tokens(history_.total() - distance, length, out);
 }
 
 void MatchDecoder::end_list(const std::span<const uint64_t> tokens) {

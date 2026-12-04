@@ -13,6 +13,9 @@ public:
 
     void insert(std::span<const uint64_t> tokens) noexcept;
 
+    /// out += tokens [start, start + count)
+    void append_tokens(uint64_t start, uint64_t count, std::vector<uint64_t> &out) const;
+
     [[nodiscard]] uint64_t total() const noexcept { return total_; }
 
     [[nodiscard]] uint64_t capacity() const noexcept { return ring_.size(); }
@@ -94,6 +97,10 @@ private:
     static constexpr Config check_config(const Config &config);
 
     [[nodiscard]] uint32_t match_length(uint64_t pos, std::span<const uint64_t> tokens, uint64_t length_limit) const;
+
+    /// false only if the candidate at position matches at most length tokens
+    [[nodiscard]] bool may_match_beyond(uint64_t position, std::span<const uint64_t> tokens, uint32_t length,
+                                        uint64_t length_limit) const;
 
     [[nodiscard]] uint64_t chain_head(std::span<const uint64_t> tokens) const noexcept;
 

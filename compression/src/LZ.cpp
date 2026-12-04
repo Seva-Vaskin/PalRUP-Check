@@ -92,10 +92,22 @@ LZHistory::LZHistory(const uint8_t window_log)
 }
 
 void LZHistory::insert(const std::span<const uint64_t> tokens) noexcept {
+    uint64_t next_position = total_;
     for (const uint64_t token: tokens) {
-        ring_[total_ & mask_] = token;
-        ++total_;
+        ring_[next_position & mask_] = token;
+        ++next_position;
     }
+    total_ = next_position;
+}
+
+void LZHistory::append_tokens(const uint64_t start, const uint64_t count, std::vector<uint64_t> &out) const {
+    const std::span<const uint64_t> ring(ring_);
+    const uint64_t first = start & mask_;
+    const uint64_t before_wrap = std::min(count, ring.size() - first);
+    const std::span<const uint64_t> head = ring.subspan(first, before_wrap);
+    const std::span<const uint64_t> tail = ring.first(count - before_wrap);
+    out.insert(out.end(), head.begin(), head.end());
+    out.insert(out.end(), tail.begin(), tail.end());
 }
 
 
@@ -107,6 +119,11 @@ uint32_t LZWindow::match_length(const uint64_t pos,
         length++;
     }
     return length;
+}
+
+bool LZWindow::may_match_beyond(const uint64_t position, const std::span<const uint64_t> tokens, const uint32_t length,
+                                const uint64_t length_limit) const {
+    return length < length_limit && history_.token(position + length) == tokens[length];
 }
 
 uint64_t LZWindow::chain_head(const std::span<const uint64_t> tokens) const noexcept {
@@ -144,14 +161,16 @@ std::span<LZWindow::Match> LZWindow::find_matches(std::span<const uint64_t> toke
         uint64_t distance = history_.total() - position;
         if (distance > window_size) break;
 
-        const uint32_t length = match_length(position, tokens, std::min(distance, length_limit));
+        const uint64_t limit = std::min(distance, length_limit);
+        if (may_match_beyond(position, tokens, best_length, limit)) {
+            const uint32_t length = match_length(position, tokens, limit);
+            if (length > best_length) {
+                best_length = length;
+                CHECK(match_count < output.size());
 
-        if (length > best_length) {
-            best_length = length;
-            CHECK(match_count < output.size());
-
-            output[match_count++] = Match{.length = length, .distance = static_cast<uint32_t>(distance)};
-            if (length >= config_.nice_match || length >= length_limit) break;
+                output[match_count++] = Match{.length = length, .distance = static_cast<uint32_t>(distance)};
+                if (length >= config_.nice_match || length >= length_limit) break;
+            }
         }
 
         const uint64_t previous = previous_in_chain(position);
