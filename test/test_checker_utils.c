@@ -91,11 +91,11 @@ static void test_checker_utils_compare_lits() {
     int* c = generate_shuffled_copy_array(elem_count, a);
 
     printf("   * check comparison between arrays\n");
-    do_assert(checker_utils_compare_lits(a, b, elem_count, elem_count));
-    do_assert(!checker_utils_compare_lits(a, b, elem_count, elem_count - 1));
+    do_assert(checker_utils_compare_sorted_lits(a, b, elem_count, elem_count));
+    do_assert(!checker_utils_compare_sorted_lits(a, b, elem_count, elem_count - 1));
     b[(size_t)drand48()*elem_count] = elem_count;   // alter b
-    do_assert(!checker_utils_compare_lits(a, b, elem_count, elem_count));
-    do_assert(!checker_utils_compare_lits(a, c, elem_count, elem_count));
+    do_assert(!checker_utils_compare_sorted_lits(a, b, elem_count, elem_count));
+    do_assert(!checker_utils_compare_sorted_lits(a, c, elem_count, elem_count));
 
     printf("   * free arrays\n");
     free(a);
@@ -117,6 +117,37 @@ static void test_checker_utils_compare_semi_sorted_lits() {
     printf("   * free arrays\n");
     free(a);
     free(b);
+}
+
+// TODO: test checker_utils_compare_lits
+
+static void test_checker_utils_remove_duplicates() {
+    // TODO: make more soffisticated
+
+    printf("   * test unit array\n");
+    int a[] = {1};
+    int new_size = checker_utils_remove_duplicates(a, 1);
+    do_assert(new_size == 1);
+    do_assert(a[0] == 1);
+
+    printf("   * test array without duplicates\n");
+    int b[] = {4,3,2,1,0};
+    new_size = checker_utils_remove_duplicates(b, 5);
+    do_assert(new_size == 5);
+    for (int i = 0; i < 5; i++)
+        do_assert(b[i] == i);
+
+    printf("   * test array with duplicates\n");
+    int c[] = {1,1,2,2,5,0,5,4,4,3,3,0,0,0,0,0,0};
+    new_size = checker_utils_remove_duplicates(c, 17);
+    do_assert(new_size == 6);
+    for (int i = 0; i < 6; i++)
+        do_assert(c[i] == i);
+
+    printf("   * test empty array\n");
+    int* d = NULL;
+    new_size = checker_utils_remove_duplicates(d, 0);
+    do_assert(new_size == 0);
 }
 
 // ----- INIT -----
@@ -142,7 +173,7 @@ int main(int argc, char const *argv[])
     printf("** test checker_utils_equal_signatures\n");
     test_checker_utils_equal_signatures();
 
-    printf("** test checker_utils_compare_lits\n");
+    printf("** test checker_utils_compare_sorted_lits\n");
     test_checker_utils_compare_lits();
 
     printf("** test bin_search\n");
@@ -150,6 +181,9 @@ int main(int argc, char const *argv[])
     
     printf("** test checker_utils_compare_semi_sorted_lits\n");
     test_checker_utils_compare_semi_sorted_lits();
+
+    printf("** test checker_utils_remove_duplicates\n");
+    test_checker_utils_remove_duplicates();
 
     printf("** wrap tests up\n");
     wrap_up_tests();

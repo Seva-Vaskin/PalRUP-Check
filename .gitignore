@@ -7,3 +7,11 @@ working
 *.txt
 *.pdf
 __pycache__
+*.ipynb
+proofs/
+benchmark_*
+formulas
+*.csv
+*.gz
+trim_*/
+error/

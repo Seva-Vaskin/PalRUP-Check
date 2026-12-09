@@ -14,14 +14,17 @@ void palrup_utils_log(const char* msg) {
 void palrup_utils_log_err(const char* msg) {
     printf("c [CORE %i] [ERROR] %s\n", getpid(), msg);
 }
+void palrup_utils_log_warn(const char* msg) {
+    printf("c [CORE %i] [WARNING] %s\n", getpid(), msg);
+}
 
 void palrup_utils_exit_eof() {
     palrup_utils_log("end-of-file - terminating");
-    exit(0);
+    abort();
 }
 void exit_oom() {
     palrup_utils_log("allocation failed - terminating");
-    exit(0);
+    abort();
 }
 
 void* palrup_utils_malloc(u64 size) {
