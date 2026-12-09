@@ -44,8 +44,6 @@ public:
 
     [[nodiscard]] uint32_t bucket_of(uint64_t value) const noexcept;
 
-    void encode_extra(uint64_t value, BitWriter &out) const;
-
     void encode(uint64_t value, HuffmanEncoder& coder, BitWriter &out, uint32_t offset = 0) const;
 
     [[nodiscard]] uint32_t cost(uint64_t value, const HuffmanEncoder &coder, uint32_t offset = 0) const noexcept;
@@ -59,6 +57,8 @@ public:
 
 private:
     [[nodiscard]] uint32_t extra_bits(uint32_t bucket, uint64_t value) const noexcept;
+
+    void write_value_in_bucket(uint32_t bucket, uint64_t value, BitWriter &out) const;
 
     std::vector<Bucket> buckets_;
     uint64_t log_start_;

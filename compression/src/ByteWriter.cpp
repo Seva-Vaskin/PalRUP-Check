@@ -14,6 +14,17 @@ void ByteWriter::put(const uint8_t byte) noexcept {
     buf_[pos_++] = byte;
 }
 
+void ByteWriter::put_u32_be(const uint32_t word) noexcept {
+    if (kSize - pos_ < 4) [[unlikely]] {
+        flush();
+    }
+    buf_[pos_] = static_cast<uint8_t>(word >> 24);
+    buf_[pos_ + 1] = static_cast<uint8_t>(word >> 16);
+    buf_[pos_ + 2] = static_cast<uint8_t>(word >> 8);
+    buf_[pos_ + 3] = static_cast<uint8_t>(word);
+    pos_ += 4;
+}
+
 void ByteWriter::put_vbl(const uint64_t value) noexcept {
     if (kSize - pos_ < kMaxVblBytes) [[unlikely]] {
         flush();

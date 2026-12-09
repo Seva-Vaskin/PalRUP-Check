@@ -91,8 +91,7 @@ uint32_t DistanceTable::bucket_of(const uint64_t value) const noexcept {
     return exact_count_ + (k << group_shift_) + static_cast<uint32_t>(j);
 }
 
-void DistanceTable::encode_extra(const uint64_t value, BitWriter &out) const {
-    auto bucket = bucket_of(value);
+void DistanceTable::write_value_in_bucket(const uint32_t bucket, const uint64_t value, BitWriter &out) const {
     if (bucket == escape_bucket()) [[unlikely]] {
         put_escape(value - max_value() - 1, out);
         return;
@@ -105,7 +104,7 @@ void DistanceTable::encode_extra(const uint64_t value, BitWriter &out) const {
 void DistanceTable::encode(uint64_t value, HuffmanEncoder &coder, BitWriter &out, uint32_t offset) const {
     const uint32_t bucket = bucket_of(value);
     coder.encode(offset + bucket, out);
-    encode_extra(value, out);
+    write_value_in_bucket(bucket, value, out);
 }
 
 uint32_t DistanceTable::extra_bits(const uint32_t bucket, const uint64_t value) const noexcept {
