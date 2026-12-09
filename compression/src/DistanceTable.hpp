@@ -2,7 +2,7 @@
 #include <optional>
 #include <vector>
 
-#include "VitterCoder.hpp"
+#include "HuffmanCoder.hpp"
 
 class DistanceTable {
 public:
@@ -46,14 +46,14 @@ public:
 
     void encode_extra(uint64_t value, BitWriter &out) const;
 
-    void encode(uint64_t value, VitterEncoder& model, BitWriter &out, uint32_t offset = 0) const;
+    void encode(uint64_t value, HuffmanEncoder& coder, BitWriter &out, uint32_t offset = 0) const;
 
-    [[nodiscard]] uint32_t cost(uint64_t value, const VitterEncoder &model, uint32_t offset = 0) const noexcept;
+    [[nodiscard]] uint32_t cost(uint64_t value, const HuffmanEncoder &coder, uint32_t offset = 0) const noexcept;
 
-    [[nodiscard]] std::optional<uint32_t> cost_if_below(uint64_t value, const VitterEncoder &model, uint32_t offset,
+    [[nodiscard]] std::optional<uint32_t> cost_if_below(uint64_t value, const HuffmanEncoder &coder, uint32_t offset,
                                                         uint32_t limit) const noexcept;
 
-    uint64_t decode(VitterDecoder& model, BitReader &in) const;
+    uint64_t decode(HuffmanDecoder& coder, BitReader &in) const;
 
     [[nodiscard]] uint64_t read_value_in_bucket(uint32_t bucket, BitReader &in) const;
 

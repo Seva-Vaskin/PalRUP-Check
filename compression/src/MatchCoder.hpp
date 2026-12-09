@@ -9,16 +9,16 @@
 #include "LZ.hpp"
 #include "Params.hpp"
 
-template<typename VitterModel>
+template<typename HuffmanCoder>
 struct MatchState {
     DistanceTable length_table;
     DistanceTable distance_table;
-    VitterModel distance_model;
+    HuffmanCoder distance_coder;
 
-    explicit MatchState(const LZParams &params)
+    explicit MatchState(const LZParams &params, const HuffmanModel::Config &huffman)
         : length_table({params.length_table, LZWindow::MIN_MATCH, params.window.max_match}),
           distance_table({params.distance_table, 1, uint64_t{1} << params.window.window_log}),
-          distance_model(distance_table.bucket_count()) {
+          distance_coder(distance_table.bucket_count(), huffman) {
     }
 
     [[nodiscard]] uint32_t zone_size() const noexcept { return length_table.bucket_count(); }
@@ -26,7 +26,7 @@ struct MatchState {
 
 class MatchEncoder {
 public:
-    explicit MatchEncoder(const LZParams &params);
+    explicit MatchEncoder(const LZParams &params, const HuffmanModel::Config &huffman);
 
     [[nodiscard]] uint32_t zone_size() const noexcept { return state_.zone_size(); }
 
@@ -34,12 +34,12 @@ public:
 
     [[nodiscard]] std::optional<LZWindow::Match> longest_match_at(size_t position) const;
 
-    void encode(LZWindow::Match match, VitterEncoder &model, BitWriter &out);
+    void encode(LZWindow::Match match, HuffmanEncoder &coder, BitWriter &out);
 
     void end_list();
 
 private:
-    MatchState<VitterEncoder> state_;
+    MatchState<HuffmanEncoder> state_;
     LZWindow window_;
     mutable std::vector<LZWindow::Match> scratch_candidates_;
 
@@ -49,7 +49,7 @@ private:
 
 class MatchDecoder {
 public:
-    explicit MatchDecoder(const LZParams &params);
+    explicit MatchDecoder(const LZParams &params, const HuffmanModel::Config &huffman);
 
     [[nodiscard]] uint32_t zone_size() const noexcept { return state_.zone_size(); }
 
@@ -58,6 +58,6 @@ public:
     void end_list(std::span<const uint64_t> tokens);
 
 private:
-    MatchState<VitterDecoder> state_;
+    MatchState<HuffmanDecoder> state_;
     LZHistory history_;
 };

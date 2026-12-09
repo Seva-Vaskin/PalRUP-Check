@@ -11,7 +11,7 @@ bool AddRecordEncoder::needs_update(const ClauseId id) const noexcept {
 
 void AddRecordEncoder::encode_update(const ClauseId id, BitWriter &out) {
     const uint64_t jump = zigzag_encode(static_cast<int64_t>(id.value - state_.next_id));
-    state_.jump_table.encode(jump, state_.jump_model, out);
+    state_.jump_table.encode(jump, state_.jump_coder, out);
     state_.next_id = id.value;
 }
 
@@ -28,7 +28,7 @@ AddRecordDecoder::AddRecordDecoder(const Params &params) : state_(params) {
 }
 
 void AddRecordDecoder::decode_update(BitReader &in) {
-    const uint64_t jump = state_.jump_table.decode(state_.jump_model, in);
+    const uint64_t jump = state_.jump_table.decode(state_.jump_coder, in);
     state_.next_id += static_cast<uint64_t>(zigzag_decode(jump));
 }
 

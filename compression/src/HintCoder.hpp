@@ -16,23 +16,23 @@
 //   HIT    rank of the hint in the clause-id cache
 //   VALUE  first hint: zigzag(clause_id - hint); later hints: zigzag(previous hint - hint)
 //   END    after the last hint
-template<typename VitterModel, typename MatchCoder>
-struct HintCoding : ListCoding<VitterModel, MatchCoder> {
-    HintCoding(const HintParams &params, const CacheParams &cache)
-        : ListCoding<VitterModel, MatchCoder>(params.lz, cache.rank_table, cache.cache_bits,
-                                              {params.first_table, 0, Params::kMaxIdDelta},
-                                              {params.rest_table, 0, Params::kMaxIdDelta}) {
+template<typename HuffmanCoder, typename MatchCoder>
+struct HintCoding : ListCoding<HuffmanCoder, MatchCoder> {
+    HintCoding(const HintParams &params, const CacheParams &cache, const HuffmanModel::Config &huffman)
+        : ListCoding<HuffmanCoder, MatchCoder>(params.lz, cache.rank_table, cache.cache_bits,
+                                               {params.first_table, 0, Params::kMaxIdDelta},
+                                               {params.rest_table, 0, Params::kMaxIdDelta}, huffman) {
     }
 };
 
 class HintEncoder {
 public:
-    HintEncoder(const HintParams &params, const CacheParams &cache);
+    HintEncoder(const HintParams &params, const CacheParams &cache, const HuffmanModel::Config &huffman);
 
     void encode(std::span<const ClauseId> hints, uint64_t clause_id, RecencyCache &clause_id_cache, BitWriter &out);
 
 private:
-    using Coding = HintCoding<VitterEncoder, MatchEncoder>;
+    using Coding = HintCoding<HuffmanEncoder, MatchEncoder>;
 
     Coding coding_;
     std::vector<uint64_t> scratch_hints_;
@@ -48,12 +48,12 @@ private:
 
 class HintDecoder {
 public:
-    HintDecoder(const HintParams &params, const CacheParams &cache);
+    HintDecoder(const HintParams &params, const CacheParams &cache, const HuffmanModel::Config &huffman);
 
     void decode(uint64_t clause_id, RecencyCache &clause_id_cache, BitReader &in, std::vector<ClauseId> &out);
 
 private:
-    using Coding = HintCoding<VitterDecoder, MatchDecoder>;
+    using Coding = HintCoding<HuffmanDecoder, MatchDecoder>;
 
     Coding coding_;
     std::vector<uint64_t> scratch_hints_;

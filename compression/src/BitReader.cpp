@@ -3,10 +3,8 @@
 #include <bit>
 #include <cstring>
 
-namespace {
-    [[noreturn]] void throw_end_of_stream() {
-        throw OperationError("bit stream: unexpected end of stream");
-    }
+void BitReader::throw_end_of_stream() {
+    throw OperationError("bit stream: unexpected end of stream");
 }
 
 BitReader::BitReader(ByteReader &in) noexcept: in_(in) {
@@ -57,12 +55,6 @@ bool BitReader::has_bits(const unsigned count) noexcept {
 uint64_t BitReader::peek_bits(const unsigned count) const noexcept {
     CHECK(count >= 1 && count <= kBufferBits);
     return buf_ >> (kBufferBits - count);
-}
-
-void BitReader::skip_bits(const unsigned count) noexcept {
-    CHECK(count <= cnt_);
-    buf_ <<= count;
-    cnt_ -= count;
 }
 
 void BitReader::refill() noexcept {

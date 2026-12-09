@@ -5,6 +5,8 @@
 
 class BitReader {
 public:
+    static constexpr unsigned kMinPeekBits = 32;
+
     explicit BitReader(ByteReader &in) noexcept;
 
     BitReader(const BitReader &) = delete;
@@ -21,8 +23,22 @@ public:
     /// next count bits, not consumed; requires has_bits(count)
     [[nodiscard]] uint64_t peek_bits(unsigned count) const noexcept;
 
-    /// count <= bits seen by peek_bits
-    void skip_bits(unsigned count) noexcept;
+    /// the next bits, most significant first: at least kMinPeekBits unless the stream ends, zeros past its end
+    [[nodiscard]] uint64_t peek_bits() noexcept {
+        if (cnt_ < kMinPeekBits) [[unlikely]] {
+            refill();
+        }
+        return buf_;
+    }
+
+    /// count <= kMinPeekBits, after peek_bits()
+    void skip_bits(const unsigned count) {
+        if (count > cnt_) [[unlikely]] {
+            throw_end_of_stream();
+        }
+        buf_ <<= count;
+        cnt_ -= count;
+    }
 
 private:
     static constexpr unsigned kBufferBits = 64;
@@ -33,4 +49,6 @@ private:
     unsigned cnt_ = 0;
 
     void refill() noexcept;
+
+    [[noreturn]] static void throw_end_of_stream();
 };

@@ -16,7 +16,9 @@ namespace {
     }
 }
 
-LiteralEncoder::LiteralEncoder(const LiteralParams &params, uint32_t variable_count) : coding_(params, variable_count) {
+LiteralEncoder::LiteralEncoder(const LiteralParams &params, const uint32_t variable_count,
+                               const HuffmanModel::Config &huffman)
+    : coding_(params, variable_count, huffman) {
 }
 
 void LiteralEncoder::encode(const std::span<const Literal> literals, RecencyCache &literal_cache, BitWriter &out) {
@@ -72,8 +74,9 @@ uint64_t LiteralEncoder::gap_at(const size_t position) const noexcept {
     return position == 0 ? scratch_codes_[0] : scratch_codes_[position] - scratch_codes_[position - 1];
 }
 
-LiteralDecoder::LiteralDecoder(const LiteralParams &params, const uint32_t variable_count)
-    : coding_(params, variable_count) {
+LiteralDecoder::LiteralDecoder(const LiteralParams &params, const uint32_t variable_count,
+                               const HuffmanModel::Config &huffman)
+    : coding_(params, variable_count, huffman) {
 }
 
 void LiteralDecoder::decode(BitReader &in, RecencyCache &literal_cache, std::vector<Literal> &out) {

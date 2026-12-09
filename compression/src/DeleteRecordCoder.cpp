@@ -2,7 +2,8 @@
 
 #include <algorithm>
 
-DeleteRecordEncoder::DeleteRecordEncoder(const Params &params) : state_(params.delete_record, params.thread_count) {
+DeleteRecordEncoder::DeleteRecordEncoder(const Params &params)
+    : state_(params.delete_record, params.thread_count, params.huffman) {
 }
 
 void DeleteRecordEncoder::encode(const DeleteRecord &record, RecencyCache &cache, BitWriter &out) {
@@ -41,24 +42,25 @@ void DeleteRecordEncoder::encode(const DeleteRecord &record, RecencyCache &cache
 
     uint64_t prev_first = 0;
     for (const Group &g: scratch_groups_) {
-        state_.gaps_and_threads_model.encode(g.thread, out);
+        state_.gaps_and_threads_coder.encode(g.thread, out);
         const auto first = scratch_entries_[g.begin].local_id;
         CHECK(first >= prev_first);
-        state_.first_table.encode(first - prev_first, state_.first_model, out, 0);
+        state_.first_table.encode(first - prev_first, state_.first_coder, out, 0);
         prev_first = first;
         for (auto i = g.begin + 1; i < g.end; i++) {
             const auto gap = scratch_entries_[i].local_id - scratch_entries_[i - 1].local_id - 1;
-            state_.gaps_table.encode(gap, state_.gaps_and_threads_model, out, state_.thread_count);
+            state_.gaps_table.encode(gap, state_.gaps_and_threads_coder, out, state_.thread_count);
         }
     }
-    state_.gaps_and_threads_model.encode(state_.end, out);
+    state_.gaps_and_threads_coder.encode(state_.end, out);
 
     for (const ClauseId id: record.ids) {
         cache.remove(id.value);
     }
 }
 
-DeleteRecordDecoder::DeleteRecordDecoder(const Params &params) : state_(params.delete_record, params.thread_count) {
+DeleteRecordDecoder::DeleteRecordDecoder(const Params &params)
+    : state_(params.delete_record, params.thread_count, params.huffman) {
 }
 
 void DeleteRecordDecoder::decode(BitReader &in, RecencyCache &cache, DeleteRecord &out) {
@@ -69,7 +71,7 @@ void DeleteRecordDecoder::decode(BitReader &in, RecencyCache &cache, DeleteRecor
     bool in_group = false;
 
     for (;;) {
-        const uint32_t symbol = state_.gaps_and_threads_model.decode(in);
+        const uint32_t symbol = state_.gaps_and_threads_coder.decode(in);
 
         if (symbol == state_.end) {
             // END
@@ -81,7 +83,7 @@ void DeleteRecordDecoder::decode(BitReader &in, RecencyCache &cache, DeleteRecor
         if (symbol < state_.thread_count) {
             // START of group
             thread = symbol;
-            local_id = prev_first + state_.first_table.decode(state_.first_model, in);
+            local_id = prev_first + state_.first_table.decode(state_.first_coder, in);
             prev_first = local_id;
             in_group = true;
         } else {

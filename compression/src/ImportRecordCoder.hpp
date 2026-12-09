@@ -5,19 +5,20 @@
 #include "RecencyCache.hpp"
 #include "types.hpp"
 
-template<typename VitterModel, typename LiteralCoder>
+template<typename HuffmanCoder, typename LiteralCoder>
 struct ImportState {
     uint64_t prev_id = 0;
 
     DistanceTable id_table;
-    VitterModel id_model;
+    HuffmanCoder id_coder;
 
     LiteralCoder literal_coder;
 
-    explicit ImportState(const ImportRecordParams &params, const LiteralParams &literal_params, uint32_t variable_count)
+    explicit ImportState(const ImportRecordParams &params, const LiteralParams &literal_params, uint32_t variable_count,
+                         const HuffmanModel::Config &huffman)
         : id_table({params.id_table, 0, Params::kMaxIdDelta}),
-          id_model(id_table.bucket_count()),
-          literal_coder(literal_params, variable_count) {
+          id_coder(id_table.bucket_count(), huffman),
+          literal_coder(literal_params, variable_count, huffman) {
     }
 };
 
@@ -28,7 +29,7 @@ public:
     void encode(const ImportRecord &record, RecencyCache &clause_id_cache, RecencyCache &literal_cache, BitWriter &out);
 
 private:
-    ImportState<VitterEncoder, LiteralEncoder> state_;
+    ImportState<HuffmanEncoder, LiteralEncoder> state_;
 };
 
 class ImportRecordDecoder {
@@ -38,5 +39,5 @@ public:
     void decode(BitReader &in, RecencyCache &clause_id_cache, RecencyCache &literal_cache, ImportRecord &out);
 
 private:
-    ImportState<VitterDecoder, LiteralDecoder> state_;
+    ImportState<HuffmanDecoder, LiteralDecoder> state_;
 };

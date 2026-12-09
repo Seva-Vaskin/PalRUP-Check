@@ -68,6 +68,9 @@ void Params::validate() const {
     if (thread_count == 0 || thread_count > kMaxThreadCount) {
         invalid("thread_count");
     }
+    if (!huffman.valid()) {
+        invalid("huffman");
+    }
     if (cache.cache_bits < RecencyCache::MIN_CACHE_BITS || cache.cache_bits > RecencyCache::MAX_CACHE_BITS) {
         invalid("cache.cache_bits");
     }

@@ -6,6 +6,7 @@
 #include "ByteReader.hpp"
 #include "ByteWriter.hpp"
 #include "DistanceTable.hpp"
+#include "HuffmanCoder.hpp"
 #include "LZ.hpp"
 
 struct DeleteRecordParams {
@@ -104,6 +105,10 @@ struct Params {
     uint64_t clause_count = 0;
     uint32_t thread_count = 1;
 
+    HuffmanModel::Config huffman = {
+        .first_block_length = 32, .max_block_length = 1024, .max_escapes_per_block = 64,
+        .max_total_before_halving = 8192, .max_code_length = 20
+    };
     CacheParams cache;
     DeleteRecordParams delete_record;
     LiteralParams literals;
@@ -122,6 +127,7 @@ struct Params {
         f(self.clause_count);
         f(self.thread_count);
 
+        f(self.huffman);
         f(self.cache);
         f(self.delete_record);
         f(self.literals);

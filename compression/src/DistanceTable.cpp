@@ -3,7 +3,7 @@
 #include <bit>
 
 #include "error.hpp"
-#include "VitterCoder.hpp"
+#include "HuffmanCoder.hpp"
 
 namespace {
     [[nodiscard]] uint64_t get_escape(BitReader &in) {
@@ -65,7 +65,7 @@ DistanceTable::DistanceTable(const Spec &spec)
         uint64_t>(config.exact_until, max_value_ - min_value_ + 1));
     log_start_ = min_value_ + exact_count_;
 
-    CHECK(bucket_count() <= VitterEncoder::kMaxAlphabetSize);
+    CHECK(bucket_count() <= HuffmanModel::kMaxAlphabetSize);
 }
 
 uint64_t DistanceTable::min_value() const noexcept { return min_value_; }
@@ -102,9 +102,9 @@ void DistanceTable::encode_extra(const uint64_t value, BitWriter &out) const {
     out.put_bits(value - b.start, b.extra_bits);
 }
 
-void DistanceTable::encode(uint64_t value, VitterEncoder &model, BitWriter &out, uint32_t offset) const {
+void DistanceTable::encode(uint64_t value, HuffmanEncoder &coder, BitWriter &out, uint32_t offset) const {
     const uint32_t bucket = bucket_of(value);
-    model.encode(offset + bucket, out);
+    coder.encode(offset + bucket, out);
     encode_extra(value, out);
 }
 
@@ -116,27 +116,27 @@ uint32_t DistanceTable::extra_bits(const uint32_t bucket, const uint64_t value) 
     return buckets_[bucket].extra_bits;
 }
 
-uint32_t DistanceTable::cost(const uint64_t value, const VitterEncoder &model, const uint32_t offset) const noexcept {
+uint32_t DistanceTable::cost(const uint64_t value, const HuffmanEncoder &coder, const uint32_t offset) const noexcept {
     const uint32_t bucket = bucket_of(value);
-    return model.code_length(offset + bucket) + extra_bits(bucket, value);
+    return coder.code_length(offset + bucket) + extra_bits(bucket, value);
 }
 
-std::optional<uint32_t> DistanceTable::cost_if_below(const uint64_t value, const VitterEncoder &model,
+std::optional<uint32_t> DistanceTable::cost_if_below(const uint64_t value, const HuffmanEncoder &coder,
                                                      const uint32_t offset, const uint32_t limit) const noexcept {
     const uint32_t bucket = bucket_of(value);
     const uint32_t extra = extra_bits(bucket, value);
     if (extra >= limit) {
         return std::nullopt;
     }
-    const uint32_t cost = model.code_length(offset + bucket) + extra;
+    const uint32_t cost = coder.code_length(offset + bucket) + extra;
     if (cost >= limit) {
         return std::nullopt;
     }
     return cost;
 }
 
-uint64_t DistanceTable::decode(VitterDecoder &model, BitReader &in) const {
-    const uint32_t bucket = model.decode(in);
+uint64_t DistanceTable::decode(HuffmanDecoder &coder, BitReader &in) const {
+    const uint32_t bucket = coder.decode(in);
     return read_value_in_bucket(bucket, in);
 }
 

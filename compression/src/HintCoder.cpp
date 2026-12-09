@@ -12,7 +12,8 @@ namespace {
     }
 }
 
-HintEncoder::HintEncoder(const HintParams &params, const CacheParams &cache) : coding_(params, cache) {
+HintEncoder::HintEncoder(const HintParams &params, const CacheParams &cache, const HuffmanModel::Config &huffman)
+    : coding_(params, cache, huffman) {
 }
 
 void HintEncoder::encode(const std::span<const ClauseId> hints, const uint64_t clause_id,
@@ -71,7 +72,8 @@ uint64_t HintEncoder::delta_at(const size_t position, const uint64_t clause_id) 
     return zigzag_delta(previous, scratch_hints_[position]);
 }
 
-HintDecoder::HintDecoder(const HintParams &params, const CacheParams &cache) : coding_(params, cache) {
+HintDecoder::HintDecoder(const HintParams &params, const CacheParams &cache, const HuffmanModel::Config &huffman)
+    : coding_(params, cache, huffman) {
 }
 
 void HintDecoder::decode(const uint64_t clause_id, RecencyCache &clause_id_cache, BitReader &in,

@@ -6,7 +6,7 @@
 #include "Params.hpp"
 #include "RecencyCache.hpp"
 #include "types.hpp"
-#include "VitterCoder.hpp"
+#include "HuffmanCoder.hpp"
 
 enum class RecordTag : uint32_t {
     Add,
@@ -20,14 +20,14 @@ static_assert(static_cast<uint32_t>(RecordTag::Eof) + 1 == Params::kRecordTagCou
 
 void prefill_with_formula_ids(RecencyCache &cache, uint64_t clause_count);
 
-template<typename VitterModel, typename AddCoder, typename ImportCoder, typename DeleteCoder>
+template<typename HuffmanCoder, typename AddCoder, typename ImportCoder, typename DeleteCoder>
 struct RecordState {
     bool finished = false;
 
     RecencyCache clause_id_cache;
     RecencyCache literal_cache;
 
-    VitterModel tag_model;
+    HuffmanCoder tag_coder;
     AddCoder add_coder;
     ImportCoder import_coder;
     DeleteCoder delete_coder;
@@ -35,7 +35,7 @@ struct RecordState {
     explicit RecordState(const Params &params)
         : clause_id_cache(params.cache.cache_bits),
           literal_cache(params.literals.cache_bits),
-          tag_model(Params::kRecordTagCount),
+          tag_coder(Params::kRecordTagCount, params.huffman),
           add_coder(params),
           import_coder(params),
           delete_coder(params) {
@@ -53,7 +53,7 @@ public:
 
 private:
     BitWriter &out_;
-    RecordState<VitterEncoder, AddRecordEncoder, ImportRecordEncoder, DeleteRecordEncoder> state_;
+    RecordState<HuffmanEncoder, AddRecordEncoder, ImportRecordEncoder, DeleteRecordEncoder> state_;
 
     void put_tag(RecordTag tag) noexcept;
 };
@@ -66,7 +66,7 @@ public:
 
 private:
     BitReader &in_;
-    RecordState<VitterDecoder, AddRecordDecoder, ImportRecordDecoder, DeleteRecordDecoder> state_;
+    RecordState<HuffmanDecoder, AddRecordDecoder, ImportRecordDecoder, DeleteRecordDecoder> state_;
 
     Record add_slot_ = AddRecord{};
     Record import_slot_ = ImportRecord{};

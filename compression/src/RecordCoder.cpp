@@ -34,7 +34,7 @@ void RecordEncoder::encode(const Record &record) {
 }
 
 void RecordEncoder::put_tag(const RecordTag tag) noexcept {
-    state_.tag_model.encode(static_cast<uint32_t>(tag), out_);
+    state_.tag_coder.encode(static_cast<uint32_t>(tag), out_);
 }
 
 void RecordEncoder::finish() noexcept {
@@ -48,7 +48,7 @@ RecordDecoder::RecordDecoder(const Params &params, BitReader &in) : in_(in), sta
 
 const Record *RecordDecoder::decode() {
     while (!state_.finished) {
-        switch (static_cast<RecordTag>(state_.tag_model.decode(in_))) {
+        switch (static_cast<RecordTag>(state_.tag_coder.decode(in_))) {
             case RecordTag::Add:
                 state_.add_coder.decode(in_, state_.clause_id_cache, state_.literal_cache,
                                          std::get<AddRecord>(add_slot_));
