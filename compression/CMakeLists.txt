@@ -20,8 +20,6 @@ add_library(palrup-compression STATIC
         src/ByteWriter.hpp
         src/BitReader.hpp
         src/BitWriter.hpp
-        src/VitterCoder.cpp
-        src/VitterCoder.hpp
         src/HuffmanCoder.cpp
         src/HuffmanCoder.hpp
         src/CanonicalCode.cpp

@@ -17,12 +17,6 @@ public:
 
     uint64_t get_bits(unsigned count);
 
-    /// true iff at least count bits remain; count <= 56
-    [[nodiscard]] bool has_bits(unsigned count) noexcept;
-
-    /// next count bits, not consumed; requires has_bits(count)
-    [[nodiscard]] uint64_t peek_bits(unsigned count) const noexcept;
-
     /// the next bits, most significant first: at least kMinPeekBits unless the stream ends, zeros past its end
     [[nodiscard]] uint64_t peek_bits() noexcept {
         if (cnt_ < kMinPeekBits) [[unlikely]] {
