@@ -26,6 +26,8 @@ public:
 
     PalRupCompressor &operator=(const PalRupCompressor &) = delete;
 
+    void write(const Record &record);
+
     void close();
 
     static void compress_file(const char *proof_path, const char *cnf_path, const char *output_path,

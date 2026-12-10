@@ -15,6 +15,7 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 
 add_library(palrup-compression STATIC
         include/compression.h
+        src/CompressionCApi.cpp
         src/types.hpp
         src/ByteReader.hpp
         src/ByteWriter.hpp

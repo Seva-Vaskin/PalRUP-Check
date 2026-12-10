@@ -38,6 +38,10 @@ PalRupCompressor::PalRupCompressor(std::FILE *file, const CompressOptions &optio
     params_.write(bytes_);
 }
 
+void PalRupCompressor::write(const Record &record) {
+    encoder_.encode(record);
+}
+
 void PalRupCompressor::close() {
     if (closed_) {
         return;
