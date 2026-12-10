@@ -18,6 +18,7 @@
 
 struct fragment_reader {
     bool drup;
+    bool skip_hints;
     struct file_reader* file;
     struct int_vec* lits;
     struct u64_vec* ids;
@@ -44,24 +45,45 @@ void fragment_reader_end(fragment_reader* reader) {
     free(reader);
 }
 
+/// vector fields in locals: a store into data may alias size and capacity, which would reload them per number
 static void read_lits(fragment_reader* reader) {
+    file_reader* file = reader->file;
     struct int_vec* lits = reader->lits;
+    int* data = lits->data;
+    u64 size = lits->size, capacity = lits->capacity;
     while (true) {
-        int lit = file_reader_read_vbl_int(reader->file);
+        int lit = file_reader_read_vbl_int(file);
         if (!lit) break;
-        if (UNLIKELY(lits->size == lits->capacity)) int_vec_reserve(lits, 2 * lits->capacity);
-        lits->data[lits->size++] = lit;
+        if (UNLIKELY(size == capacity)) {
+            int_vec_reserve(lits, 2 * capacity);
+            data = lits->data;
+            capacity = lits->capacity;
+        }
+        data[size++] = lit;
     }
+    lits->size = size;
 }
 
 static void read_ids(fragment_reader* reader) {
+    file_reader* file = reader->file;
     struct u64_vec* ids = reader->ids;
+    u64* data = ids->data;
+    u64 size = ids->size, capacity = ids->capacity;
     while (true) {
-        u64 id = file_reader_read_vbl_sl(reader->file);
+        u64 id = file_reader_read_vbl_sl(file);
         if (!id) break;
-        if (UNLIKELY(ids->size == ids->capacity)) u64_vec_reserve(ids, 2 * ids->capacity);
-        ids->data[ids->size++] = id;
+        if (UNLIKELY(size == capacity)) {
+            u64_vec_reserve(ids, 2 * capacity);
+            data = ids->data;
+            capacity = ids->capacity;
+        }
+        data[size++] = id;
     }
+    ids->size = size;
+}
+
+static void skip_ids(fragment_reader* reader) {
+    while (file_reader_read_vbl_sl(reader->file)) {}
 }
 
 // Reads the next record into reader->record, or sets reader->end_reached.
@@ -81,9 +103,13 @@ static void load_record(fragment_reader* reader) {
         record->id = file_reader_read_vbl_sl(reader->file);
         read_lits(reader);
         if (!reader->drup) {
-            read_ids(reader);
-            record->hints = reader->ids->data;
-            record->nb_hints = reader->ids->size;
+            if (reader->skip_hints) {
+                skip_ids(reader);
+            } else {
+                read_ids(reader);
+                record->hints = reader->ids->data;
+                record->nb_hints = reader->ids->size;
+            }
         }
     } else if (kind == TRUSTED_CHK_CLS_IMPORT) {
         record->id = file_reader_read_vbl_sl(reader->file);
@@ -108,6 +134,10 @@ struct fragment_record* fragment_reader_next(fragment_reader* reader) {
     if (!reader->record_loaded) load_record(reader);
     reader->record_loaded = false;
     return reader->end_reached ? NULL : &reader->record;
+}
+
+void fragment_reader_skip_hints(fragment_reader* reader) {
+    reader->skip_hints = true;
 }
 
 bool fragment_reader_at_end(fragment_reader* reader) {

@@ -182,6 +182,7 @@ void clause_finder_init(struct options* options) {
              cf_drup ? DRUP_FRAGMENT_NAME : LRUP_FRAGMENT_NAME);
     proof_reader = fragment_reader_open(frag_path, cf_drup, options->read_buffer_size);
     COND_ERR(!proof_reader, "Could not open proof fragment at %s", frag_path);
+    fragment_reader_skip_hints(proof_reader);
     
     // read proof signature
     char sig_path[512];
