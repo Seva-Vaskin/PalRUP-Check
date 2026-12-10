@@ -1,18 +1,14 @@
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 
 #include "clause_finder.h"
 #include "utils/checker_utils.h"
+#include "utils/palrup_utils.h"
 #include "import_merger.h"
-#include "file_reader.h"
-
-#define TYPE int
-#define TYPED(THING) int_##THING
-#include "vec.h"
-#undef TYPED
-#undef TYPE
+#include "fragment_reader.h"
 
 // global values
 u64 cf_num_solvers;
@@ -26,13 +22,12 @@ u8 sig_res_reported[16];
 bool palrup_binary;
 char confirm_path[512];
 struct siphash* proof_check_hash;
-struct file_reader* proof_reader;
+fragment_reader* proof_reader;
 
 // global buffers
 u64 current_ID = EMPTY_ID;
 u64 current_literals_size;
 int* current_literals_data;
-struct int_vec* proof_lits;
 bool eof_proof_fragment = false;
 
 // per message
@@ -76,33 +71,18 @@ static inline void finish_parse(bool stop_prematurely) {
 
     eof_proof_fragment = true;
 }
-static inline void parse_lits() {
-    int_vec_resize(proof_lits, 0);
-    while (true) {
-        int lit = file_reader_read_vbl_int(proof_reader);
-        if (!lit) break;
-        int_vec_push(proof_lits, lit);
-    }
-}
 
 static void parse_lrat() {
     while (true) {
-        char c = file_reader_read_vbl_char(proof_reader);
-        if (file_reader_eof_reached(proof_reader)) {
+        struct fragment_record* record = fragment_reader_next(proof_reader);
+        if (!record) {
             finish_parse(false);
             break;
 
-        } else if (c == TRUSTED_CHK_CLS_PRODUCE) {
-            u64 id = (u64)file_reader_read_vbl_sl(proof_reader);
+        } else if (record->kind == TRUSTED_CHK_CLS_PRODUCE) {
+            u64 id = record->id;
             siphash_cls_update(proof_check_hash, (u8*)&id, sizeof(u64));
-
-            parse_lits();
-            siphash_cls_update(proof_check_hash, (u8*)proof_lits->data, proof_lits->size * sizeof(int));
-            
-            while (true) {
-                u64 hint = file_reader_read_vbl_sl(proof_reader);
-                if (!hint) break;
-            }
+            siphash_cls_update(proof_check_hash, (u8*)record->lits, record->nb_lits * sizeof(int));
 
             // next line
             if (id < current_ID) {
@@ -112,7 +92,7 @@ static void parse_lrat() {
 
             // check if the clause is the same
             if (id == current_ID) {
-                if (checker_utils_compare_lits(current_literals_data, proof_lits->data, current_literals_size, proof_lits->size))
+                if (checker_utils_compare_lits(current_literals_data, record->lits, current_literals_size, record->nb_lits))
                     break;
                 else {
                     LOG_ERR("Literals do not match in proof. pal_id:%lu clause_ID:%lu", cf_pal_id, current_ID);
@@ -122,26 +102,6 @@ static void parse_lrat() {
             }
 
             COND_ERR(id > current_ID, "Clause of not found. pal_id:%lu clause_ID:%lu", cf_pal_id, current_ID);
-
-        } else if (c == TRUSTED_CHK_CLS_IMPORT) {
-            // skip id
-            file_reader_read_vbl_sl(proof_reader);
-
-            // skip lits
-            while (true) {
-                int lit = file_reader_read_vbl_int(proof_reader);
-                if (!lit) break;
-            }
-
-        } else if (c == TRUSTED_CHK_CLS_DELETE) {
-            while (true)
-                if (!file_reader_read_vbl_sl(proof_reader))
-                    break;
-            
-        } else {
-            LOG_ERR("Invalid directive %c", c);
-            fflush(stdout);
-            abort();
         }
 
         cf_parsed_lines++;
@@ -149,22 +109,19 @@ static void parse_lrat() {
 }
 
 static void parse_drup() {
-    u64 id = 0;
     while (true) {
-        char c = file_reader_read_vbl_char(proof_reader);
+        struct fragment_record* record = fragment_reader_next(proof_reader);
         // TODO: should this not be part of the lrup parsing as well?
-        if (file_reader_eof_reached(proof_reader) | (cf_parsed_lines >= cf_last_line)) {
+        if (!record | (cf_parsed_lines >= cf_last_line)) {
             finish_parse(true);
             break;
+        }
 
-        } else if (c == TRUSTED_CHK_CLS_PRODUCE) {
-            id = (u64)file_reader_read_vbl_sl(proof_reader);
+        cf_parsed_lines++;
+        if (record->kind == TRUSTED_CHK_CLS_PRODUCE) {
+            u64 id = record->id;
             siphash_cls_update(proof_check_hash, (u8*)&id, sizeof(u64));
-
-            parse_lits();
-            siphash_cls_update(proof_check_hash, (u8*)proof_lits->data, proof_lits->size * sizeof(int));
-            
-            cf_parsed_lines++;
+            siphash_cls_update(proof_check_hash, (u8*)record->lits, record->nb_lits * sizeof(int));
 
             // next line
             if (id < current_ID)
@@ -172,7 +129,7 @@ static void parse_drup() {
 
             // check if the clause is the same
             if (id == current_ID) {
-                if (checker_utils_compare_lits(current_literals_data, proof_lits->data, current_literals_size, proof_lits->size))
+                if (checker_utils_compare_lits(current_literals_data, record->lits, current_literals_size, record->nb_lits))
                     break;
                 else {
                     LOG_ERR("Literals do not match in proof. pal_id:%lu clause_ID:%lu", cf_pal_id, current_ID);
@@ -182,29 +139,6 @@ static void parse_drup() {
             }
 
             COND_ERR(id > current_ID, "Clause of not found. pal_id:%lu clause_ID:%lu", cf_pal_id, current_ID);
-
-        } else if (c == TRUSTED_CHK_CLS_IMPORT) {
-            // skip id
-            id = file_reader_read_vbl_sl(proof_reader);
-            cf_parsed_lines++;
-
-            // skip lits
-            while (true) {
-                int lit = file_reader_read_vbl_int(proof_reader);
-                if (!lit) break;
-            }
-
-        } else if (c == TRUSTED_CHK_CLS_DELETE) {
-            // skip hints
-            while (true)
-                if (!file_reader_read_vbl_int(proof_reader))
-                    break;
-            cf_parsed_lines++;
-            
-        } else {
-            LOG_ERR("Invalid directive %c", c);
-            fflush(stdout);
-            abort();
         }
     }
 }
@@ -238,7 +172,6 @@ void clause_finder_init(struct options* options) {
     cf_parsed_lines = 0;
     palrup_binary = options->palrup_binary;
     proof_check_hash = siphash_cls_init(SECRET_KEY);
-    proof_lits = int_vec_init(1);
 
     int dir_hierarchy = cf_pal_id / palrup_utils_calc_root_ceil(cf_num_solvers);
     
@@ -247,12 +180,8 @@ void clause_finder_init(struct options* options) {
     snprintf(frag_path, 512, "%s/%u/%lu/%s",
              options->palrup_path, dir_hierarchy, cf_pal_id,
              cf_drup ? DRUP_FRAGMENT_NAME : LRUP_FRAGMENT_NAME);
-    FILE* proof_frag = fopen(frag_path, "rb");
-    if (!proof_frag) {
-        snprintf(palrup_utils_msgstr, MSG_LEN, "Could not open proof fragment at %s\n", frag_path);
-        palrup_utils_log_err(palrup_utils_msgstr);
-    }
-    proof_reader = file_reader_init(options->read_buffer_size, proof_frag, cf_pal_id);
+    proof_reader = fragment_reader_open(frag_path, cf_drup, options->read_buffer_size);
+    COND_ERR(!proof_reader, "Could not open proof fragment at %s", frag_path);
     
     // read proof signature
     char sig_path[512];
@@ -323,7 +252,6 @@ void clause_finder_end() {
         siphash_cls_free(import_check_hash[i]);
     }
     free(import_check_hash);
-    file_reader_end(proof_reader);
+    fragment_reader_end(proof_reader);
     import_merger_end();
-    int_vec_free(proof_lits);
 }

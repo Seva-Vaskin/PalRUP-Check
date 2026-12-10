@@ -9,7 +9,7 @@
 #include <time.h>
 
 #include "local_checker.h"
-#include "file_reader.h"
+#include "fragment_reader.h"
 #include "utils/palrup_utils.h"
 #include "utils/checker_utils.h"
 #include "lrat_check.h"
@@ -64,8 +64,8 @@ extern struct u64_vec* deletions;
 
 #define WRITE_LIT_BUFFER do {   \
         WRITE_SL(id);   \
-        for (u64 i = 0; i < buf_lits->size; i++)    \
-            WRITE_INT(buf_lits->data[i]);   \
+        for (u64 i = 0; i < record->nb_lits; i++)    \
+            WRITE_INT(record->lits[i]);   \
         WRITE_CHAR(0);  \
     } while (0)
 
@@ -130,13 +130,11 @@ char fragment_path[512];
 char working_path[512];
 char unsat_folder[525];
 char unsat_details[533];
-struct file_reader* proof;
+fragment_reader* proof;
 struct siphash* clause_hash;
 struct local_checker_stats lc_stats;
 
 // global buffers.
-struct int_vec* buf_lits;
-struct u64_vec* buf_hints;
 struct hash_table* import_table;
 
 volatile bool poll = false;
@@ -253,14 +251,6 @@ static inline void check_id(u64 id, bool all) {
 
     lc_max_derived_id = id;
 }
-static inline void parse_lits() {
-    int_vec_resize(buf_lits, 0);
-    while (true) {
-        int lit = file_reader_read_vbl_int(proof);
-        if (!lit) break;
-        int_vec_push(buf_lits, lit);
-    }
-}
 static inline void poll_unsat() {
     if (!poll) return;                                          // only poll in time intervals
     if (lc_unsat_id != (u64)-1) { poll = false; return; }       // ID already parsed
@@ -288,34 +278,26 @@ static void parse_lrup() {
     u64 id;
     u64 last_produced_id = 0;
     while (true) {
-        char c = file_reader_read_vbl_char(proof);
-        if (file_reader_eof_reached(proof) | (last_produced_id >= lc_unsat_id)) {
+        struct fragment_record* record = fragment_reader_next(proof);
+        if (!record | (last_produced_id >= lc_unsat_id)) {
             if (id > lc_unsat_id)
                 LOG("Halt check for IDs > empty clause: %lu", lc_unsat_id);
             finish_parse();
             break;
 
-        } else if (c == TRUSTED_CHK_CLS_PRODUCE) {
-            u64_vec_resize(buf_hints, 0);
-            
-            id = (u64)file_reader_read_vbl_sl(proof);
+        } else if (record->kind == TRUSTED_CHK_CLS_PRODUCE) {
+            id = record->id;
             last_produced_id = id;
             if (last_produced_id > lc_unsat_id)    // parsing is done
                 continue;
             siphash_cls_update(clause_hash, (u8*)&id, sizeof(u64));
 
             check_id(id, true);
-            parse_lits();
-            siphash_cls_update(clause_hash, (u8*)buf_lits->data, buf_lits->size * sizeof(int));
+            siphash_cls_update(clause_hash, (u8*)record->lits, record->nb_lits * sizeof(int));
 
-            // parse hints
-            while (true) {
-                u64 hint = (u64)file_reader_read_vbl_sl(proof);
-                if (!hint) break;
-                u64_vec_push(buf_hints, hint);
-
-                // if hint is imported clause => log clause
-                clause_ptr c = hash_table_find(import_table, hint);
+            // if hint is imported clause => log clause
+            for (u64 i = 0; i < record->nb_hints; i++) {
+                clause_ptr c = hash_table_find(import_table, record->hints[i]);
                 if (c) {
                     import_handler_log(c);
                     hash_table_delete_last_found(import_table);
@@ -324,32 +306,31 @@ static void parse_lrup() {
             }
 
             //check IDs in hints
-            if (!checker_utils_check_hints(id, buf_hints->data, buf_hints->size)) {
+            if (!checker_utils_check_hints(id, record->hints, record->nb_hints)) {
                 LOG_ERR("Discoverd hint >= id in produced clause. ID:%lu", id);
                 exit(1);
             }
 
             // forward to checker
-            buf_lits->size = checker_utils_remove_duplicates(buf_lits->data, buf_lits->size);
-            lrat_top_check_produce(id, buf_lits->data, buf_lits->size,
-                                   buf_hints->data, buf_hints->size);
+            record->nb_lits = checker_utils_remove_duplicates(record->lits, record->nb_lits);
+            lrat_top_check_produce(id, record->lits, record->nb_lits,
+                                   record->hints, record->nb_hints);
             lc_stats.nb_produced++;
 
-        } else if (c == TRUSTED_CHK_CLS_IMPORT) {
-            id = (u64)file_reader_read_vbl_sl(proof);
+        } else if (record->kind == TRUSTED_CHK_CLS_IMPORT) {
+            id = record->id;
 
             check_id(id, false);
-            parse_lits();
 
             if (id < lc_unsat_id) {    // skip clauses that can not be necessary to derive empty clause
 
                 // forward to checker
-                buf_lits->size = checker_utils_remove_duplicates(buf_lits->data, buf_lits->size);
-                lrat_check_add_axiomatic_clause(id, buf_lits->data, buf_lits->size);
+                record->nb_lits = checker_utils_remove_duplicates(record->lits, record->nb_lits);
+                lrat_check_add_axiomatic_clause(id, record->lits, record->nb_lits);
                 lc_stats.nb_imported++;
 
                 // hold to see if clause will be used
-                clause_ptr c = create_flat_clause(id, buf_lits->size, buf_lits->data);
+                clause_ptr c = create_flat_clause(id, record->nb_lits, record->lits);
                 if (!hash_table_insert(import_table, id, c)) {
                     LOG_ERR("Could not insert clause of id %lu into hash table", id);
                     fflush(stdout);
@@ -357,25 +338,13 @@ static void parse_lrup() {
                 }
             }
 
-        } else if (c == TRUSTED_CHK_CLS_DELETE) {
-            u64_vec_resize(buf_hints, 0);
+        } else {    // TRUSTED_CHK_CLS_DELETE
+            // imported clause was not used
+            for (u64 i = 0; i < record->nb_deleted_ids; i++)
+                hash_table_delete(import_table, record->deleted_ids[i]);
 
-            // parse hints
-            while (true) {
-                u64 hint = (u64)file_reader_read_vbl_sl(proof);
-                if (!hint) break;
-                u64_vec_push(buf_hints, hint);
-
-                // imported clause was not used
-                hash_table_delete(import_table, hint);
-            }
-
-            lrat_top_check_delete(buf_hints->data, buf_hints->size);
-            lc_stats.nb_deleted += buf_hints->size;
-
-        } else {
-            LOG_ERR("Invalid directive! c: %d", c);
-            exit(1);
+            lrat_top_check_delete(record->deleted_ids, record->nb_deleted_ids);
+            lc_stats.nb_deleted += record->nb_deleted_ids;
         }
 
         lc_stats.nb_lines_parsed++;
@@ -395,29 +364,28 @@ static void parse_drup() {
     #endif
     while (true) {
         poll_unsat();
-        char c = file_reader_read_vbl_char(proof);
-        if (file_reader_eof_reached(proof) | (last_produced_id >= lc_unsat_id)) {
+        struct fragment_record* record = fragment_reader_next(proof);
+        if (!record | (last_produced_id >= lc_unsat_id)) {
             if (id > lc_unsat_id)
                 LOG("Halt check for IDs > empty clause: %lu", lc_unsat_id);
             finish_parse();
             break;
 
-        } else if (c == TRUSTED_CHK_CLS_PRODUCE) {
-            id = (u64)file_reader_read_vbl_sl(proof);
+        } else if (record->kind == TRUSTED_CHK_CLS_PRODUCE) {
+            id = record->id;
             last_produced_id = id;
             if (last_produced_id > lc_unsat_id)    // parsing is done
                 continue;
             
             siphash_cls_update(clause_hash, (u8*)&id, sizeof(u64));
             check_id(id, true);
-            parse_lits();
-            siphash_cls_update(clause_hash, (u8*)buf_lits->data, buf_lits->size * sizeof(int));
+            siphash_cls_update(clause_hash, (u8*)record->lits, record->nb_lits * sizeof(int));
 
             WRITE_DELETIONS;
             WRITE_ADDITION;
 
             // forward to checker
-            drup_top_check_add(id, buf_lits->data, buf_lits->size);
+            drup_top_check_add(id, record->lits, record->nb_lits);
             lc_stats.nb_produced++;
 
             #ifdef DRUP_TO_LRUP_CONVERSION
@@ -426,20 +394,19 @@ static void parse_drup() {
 
             WRITE_HINTS;
 
-        } else if (c == TRUSTED_CHK_CLS_IMPORT) {
-            id = (u64)file_reader_read_vbl_sl(proof);
+        } else if (record->kind == TRUSTED_CHK_CLS_IMPORT) {
+            id = record->id;
             
             check_id(id, false);
-            parse_lits();
 
             if (id < lc_unsat_id) {    // skip clauses that can not be necessary to derive empty clause
                 WRITE_IMPORT;
 
                 // forward to checker
-                drup_top_check_import(id, buf_lits->data, buf_lits->size);
+                drup_top_check_import(id, record->lits, record->nb_lits);
                 lc_stats.nb_imported++;
 
-                clause_ptr c = create_flat_clause(id, buf_lits->size, buf_lits->data);
+                clause_ptr c = create_flat_clause(id, record->nb_lits, record->lits);
                 LOG_IMPORT(c);
 
                 #ifdef DRUP_TO_LRUP_CONVERSION
@@ -447,15 +414,10 @@ static void parse_drup() {
                 #endif
             }
 
-        } else if (c == TRUSTED_CHK_CLS_DELETE) {
-            parse_lits();
-            if (!drup_top_check_delete(buf_lits->data, buf_lits->size))
+        } else {    // TRUSTED_CHK_CLS_DELETE
+            if (!drup_top_check_delete(record->lits, record->nb_lits))
                 LOG_ERR("To be deteted clause was not found");
             lc_stats.nb_deleted++;
-
-        } else {
-            LOG_ERR("Invalid directive! c: %d after line %lu", c, lc_stats.nb_lines_parsed);
-            exit(1);
         }
 
         lc_stats.nb_lines_parsed++;
@@ -506,8 +468,6 @@ void local_checker_init(struct options* options) {
     snprintf(unsat_folder, 525, "%s/.unsat_found", working_path);
     snprintf(unsat_details, 533, "%s/details", unsat_folder);
 
-    buf_lits = int_vec_init(1);
-    buf_hints = u64_vec_init(1);
     import_table = hash_table_init(16);
 
     #ifdef DRUP_TO_LRUP_CONVERSION
@@ -531,14 +491,10 @@ void local_checker_init(struct options* options) {
     lrup_out = file_writer_init(lrup_file, options->write_buffer_size);
     #endif
 
-    FILE* proof_fragment = fopen(fragment_path, "rb");
-    if (!proof_fragment) {
-        snprintf(palrup_utils_msgstr, MSG_LEN, "Proof fragment could not be opened at %s", fragment_path);
-        palrup_utils_log_err(palrup_utils_msgstr);
-    }
-    proof = file_reader_init(options->read_buffer_size, proof_fragment, options->pal_id);
+    proof = fragment_reader_open(fragment_path, lc_drup, options->read_buffer_size);
+    COND_ERR(!proof, "Proof fragment could not be opened at %s", fragment_path);
 
-    if (!file_reader_peek_eof(proof)) {
+    if (!fragment_reader_at_end(proof)) {
         FILE* formula;
         formula = fopen(options->formula_path, "rb");
         if (!formula) {
@@ -633,9 +589,7 @@ void local_checker_end() {
     #else
     import_handler_end();
     #endif
-    int_vec_free(buf_lits);
-    u64_vec_free(buf_hints);
-    file_reader_end(proof);
+    fragment_reader_end(proof);
     if (formula_parsed)
         lc_drup ? drup_top_check_end() : lrat_top_check_end();
     siphash_cls_free(clause_hash);

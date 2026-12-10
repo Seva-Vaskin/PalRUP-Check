@@ -34,6 +34,7 @@ target_link_libraries(import_handler m utils)
 add_library(local_checker
             src/local_checker.c
             src/file_reader.c
+            src/fragment_reader.c
             src/secret.c
             src/siphash_cls.c
             src/lrat_top_check.c
@@ -53,6 +54,7 @@ target_compile_definitions(local_checker PRIVATE DRUP_TO_LRUP_CONVERSION)
 add_library(local_checker_fast_rup
             src/local_checker.c
             src/file_reader.c
+            src/fragment_reader.c
             src/secret.c
             src/siphash_cls.c
             src/lrat_top_check.c
@@ -86,6 +88,7 @@ target_link_libraries(redist_handler m import_merger utils)
 add_library(clause_finder
             src/clause_finder.c
             src/file_reader.c
+            src/fragment_reader.c
             src/secret.c
             src/siphash_cls.c
             src/vectors.c)
@@ -150,6 +153,7 @@ add_executable(proof_fragment_to_txt
                src/siphash.c
                src/secret.c
                src/file_reader.c
+               src/fragment_reader.c
                src/vectors.c
                tools/proof_fragment_to_txt.c)
 
