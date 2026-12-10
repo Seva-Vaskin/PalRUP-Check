@@ -39,5 +39,6 @@ private:
     uint32_t max_length_;
     std::vector<CodedSymbol> coded_symbols_;
     std::array<CodewordsOfLength, kMaxLength + 1> codewords_of_length_ = {};
+    std::vector<uint64_t> scratch_sort_keys_;
     std::vector<uint64_t> scratch_tree_;
 };

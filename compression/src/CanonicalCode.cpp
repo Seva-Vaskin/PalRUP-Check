@@ -8,6 +8,26 @@
 namespace {
     constexpr uint32_t kMaxCountedTreeDepth = 63;
 
+    /// insertion sort, as the order changes little between blocks; std::sort once it has moved too many keys
+    void sort_descending(const std::span<uint64_t> keys) {
+        const size_t move_budget = 8 * keys.size() + 64;
+        size_t moves = 0;
+        for (size_t sorted_count = 1; sorted_count < keys.size(); ++sorted_count) {
+            const uint64_t key = keys[sorted_count];
+            size_t position = sorted_count;
+            while (position > 0 && keys[position - 1] < key) {
+                keys[position] = keys[position - 1];
+                --position;
+            }
+            keys[position] = key;
+            moves += sorted_count - position;
+            if (moves > move_budget) {
+                std::ranges::sort(keys, std::ranges::greater());
+                return;
+            }
+        }
+    }
+
     // Moffat and Katajainen, "In-Place Calculation of Minimum-Redundancy Codes" (1995): three passes over one array
 
     /// tree[0, n) = ascending leaf weights -> tree[k] = parent of internal node k < n - 1
@@ -90,8 +110,14 @@ CanonicalCode::CanonicalCode(const uint32_t max_length) noexcept : max_length_(m
 }
 
 void CanonicalCode::build(const std::span<uint32_t> symbols, const std::span<const uint32_t> counts) {
-    std::ranges::sort(symbols, std::ranges::greater(), [counts](const uint32_t symbol) {
+    /// (count << 32) | symbol: the keys order the symbols by count, then by symbol
+    scratch_sort_keys_.resize(symbols.size());
+    std::ranges::transform(symbols, scratch_sort_keys_.begin(), [counts](const uint32_t symbol) {
         return (uint64_t{counts[symbol]} << 32) | symbol;
+    });
+    sort_descending(scratch_sort_keys_);
+    std::ranges::transform(scratch_sort_keys_, symbols.begin(), [](const uint64_t key) {
+        return static_cast<uint32_t>(key);
     });
 
     const size_t symbol_count = symbols.size();
