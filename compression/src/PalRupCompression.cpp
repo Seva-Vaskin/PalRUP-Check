@@ -1,6 +1,7 @@
 #include "PalRupCompression.hpp"
 
 #include <cerrno>
+#include <cstring>
 #include <string>
 
 #include "CnfHeader.hpp"
