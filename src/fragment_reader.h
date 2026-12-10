@@ -4,6 +4,8 @@
 
 #include "utils/define.h"
 
+#define COMPRESSED_FRAGMENT_SUFFIX ".vg"
+
 // One record of a proof fragment.
 //   kind                     format  id   lits             hints  deleted_ids
 //   TRUSTED_CHK_CLS_PRODUCE  LRUP    yes  clause           yes    -
@@ -25,6 +27,7 @@ struct fragment_record {
 typedef struct fragment_reader fragment_reader;
 
 fragment_reader* fragment_reader_open(const char* path, bool drup, u64 buffer_size_bytes);
+fragment_reader* fragment_reader_open_plain_or_compressed(const char* path, bool drup, u64 buffer_size_bytes);
 void fragment_reader_skip_hints(fragment_reader* reader);
 
 struct fragment_record* fragment_reader_next(fragment_reader* reader);

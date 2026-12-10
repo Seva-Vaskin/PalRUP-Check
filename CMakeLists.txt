@@ -48,7 +48,7 @@ add_library(local_checker
             src/hash.c
             src/hashset.c
             src/file_writer.c)
-target_link_libraries(local_checker m import_handler utils)
+target_link_libraries(local_checker m import_handler utils palrup::compression)
 target_compile_definitions(local_checker PRIVATE DRUP_TO_LRUP_CONVERSION)
 
 add_library(local_checker_fast_rup
@@ -67,7 +67,7 @@ add_library(local_checker_fast_rup
             src/vectors.c
             src/hash.c
             src/file_writer.c)
-target_link_libraries(local_checker_fast_rup m import_handler utils)
+target_link_libraries(local_checker_fast_rup m import_handler utils palrup::compression)
 
 add_library(import_merger
             src/import_merger.c
@@ -92,7 +92,7 @@ add_library(clause_finder
             src/secret.c
             src/siphash_cls.c
             src/vectors.c)
-target_link_libraries(clause_finder m import_merger utils)
+target_link_libraries(clause_finder m import_merger utils palrup::compression)
 
 add_library(palrup_tracer STATIC
             src/utils/palrup_utils.c
@@ -156,6 +156,7 @@ add_executable(proof_fragment_to_txt
                src/fragment_reader.c
                src/vectors.c
                tools/proof_fragment_to_txt.c)
+target_link_libraries(proof_fragment_to_txt palrup::compression)
 
 add_executable(check_rup_proof
                src/utils/palrup_utils.c

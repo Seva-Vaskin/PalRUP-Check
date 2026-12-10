@@ -272,19 +272,12 @@ if (( $id < $num_solvers )); then
         echo "run $cmd > $fragment_path &" &>> "$log"
         $cmd > $fragment_path &
         echo "started decompression" &>> "$log"
-    elif [[ -f "$fragment_path.vg" && -f $decomp_exe ]]; then
-        ## decompress vg
+    elif [[ -f "$fragment_path.vg" ]]; then
+        ##  decompress vg
         echo "Found .vg fragment" &>> "$log"
         echo "READ_PALRUP_SIZE=$(wc -c $fragment_path.vg)" &>> "$log"
-        echo "create pipe at $fragment_path" &>> "$log"
-        mkfifo "$fragment_path"
-        ## vg command
-        cmd="$decomp_exe decode $fragment_path.vg $fragment_path"
-        echo "run $cmd &" &>> "$log"
-        $cmd &
-        echo "started decompression" &>> "$log"
     else
-        echo "Error while coosing decompression. Has a valid decompression executable been given?" &>> "$log"
+        echo "Error while choosing decompression: no supported proof fragment found" &>> "$log"
         res=1
         check_res
     fi
@@ -391,18 +384,11 @@ if (( $id < $num_solvers )); then
         echo "run $cmd > $fragment_path &" &>> "$log"
         $cmd > $fragment_path &
         echo "started decompression" &>> "$log"
-    elif [[ -f "$fragment_path.vg" && -f $decomp_exe ]]; then
+    elif [[ -f "$fragment_path.vg" ]]; then
         ## decompress vg
         echo "Found .vg fragment" &>> "$log"
-        echo "create pipe at $fragment_path" &>> "$log"
-        mkfifo "$fragment_path"
-        ## vg command
-        cmd="$decomp_exe decode $fragment_path.vg $fragment_path"
-        echo "run $cmd &" &>> "$log"
-        $cmd &
-        echo "started decompression" &>> "$log"
     else
-        echo "Error while coosing decompression. Has a valid decompression executable been given?" &>> "$log"
+        echo "Error while choosing decompression: no supported proof fragment found" &>> "$log"
         res=1
         check_res
     fi

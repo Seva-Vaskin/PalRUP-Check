@@ -1,7 +1,9 @@
 #include <stdlib.h>
+#include <string.h>
 
 #include "fragment_reader.h"
 #include "file_reader.h"
+#include "compression.h"
 #include "utils/palrup_utils.h"
 
 #define TYPE int
@@ -19,7 +21,8 @@
 struct fragment_reader {
     bool drup;
     bool skip_hints;
-    struct file_reader* file;
+    struct file_reader* file;   // plain fragment
+    vg_reader* compressed;      // compressed fragment
     struct int_vec* lits;
     struct u64_vec* ids;
     struct fragment_record record;
@@ -27,21 +30,48 @@ struct fragment_reader {
     bool end_reached;
 };
 
+static bool has_suffix(const char* str, const char* suffix) {
+    size_t str_len = strlen(str);
+    size_t suffix_len = strlen(suffix);
+    return str_len >= suffix_len && !strcmp(str + str_len - suffix_len, suffix);
+}
+
 fragment_reader* fragment_reader_open(const char* path, bool drup, u64 buffer_size_bytes) {
+    bool compressed = has_suffix(path, COMPRESSED_FRAGMENT_SUFFIX);
+    COND_ERR(compressed && drup, "Compressed DRUP fragments are not supported: %s", path);
     FILE* file = fopen(path, "rb");
     if (!file) return NULL;
     fragment_reader* reader = palrup_utils_calloc(1, sizeof(fragment_reader));
     reader->drup = drup;
-    reader->file = file_reader_init(buffer_size_bytes, file, 0);
-    reader->lits = int_vec_init(1);
-    reader->ids = u64_vec_init(1);
+    if (compressed) {
+        reader->compressed = vg_reader_init(file);
+    } else {
+        reader->file = file_reader_init(buffer_size_bytes, file, 0);
+        reader->lits = int_vec_init(1);
+        reader->ids = u64_vec_init(1);
+    }
+    return reader;
+}
+
+fragment_reader* fragment_reader_open_plain_or_compressed(const char* path, bool drup, u64 buffer_size_bytes) {
+    fragment_reader* reader = fragment_reader_open(path, drup, buffer_size_bytes);
+    if (reader) return reader;
+
+    char compressed_path[strlen(path) + strlen(COMPRESSED_FRAGMENT_SUFFIX) + 1];
+    snprintf(compressed_path, sizeof(compressed_path), "%s%s", path, COMPRESSED_FRAGMENT_SUFFIX);
+    reader = fragment_reader_open(compressed_path, drup, buffer_size_bytes);
+    if (reader) LOG("Read compressed proof fragment %s", compressed_path);
     return reader;
 }
 
 void fragment_reader_end(fragment_reader* reader) {
-    file_reader_end(reader->file);
-    int_vec_free(reader->lits);
-    u64_vec_free(reader->ids);
+    if (reader->compressed) {
+        vg_reader_end(reader->compressed);
+    } else {
+        file_reader_end(reader->file);
+        int_vec_free(reader->lits);
+        u64_vec_free(reader->ids);
+    }
     free(reader);
 }
 
@@ -86,9 +116,26 @@ static void skip_ids(fragment_reader* reader) {
     while (file_reader_read_vbl_sl(reader->file)) {}
 }
 
-// Reads the next record into reader->record, or sets reader->end_reached.
-static void load_record(fragment_reader* reader) {
-    if (reader->end_reached) return;
+static void load_compressed_record(fragment_reader* reader) {
+    vg_record compressed;
+    if (!vg_reader_next(reader->compressed, &compressed)) {
+        reader->end_reached = true;
+        return;
+    }
+    // int32_t and uint64_t arrays are int and u64 arrays on the 64-bit Linux the checker runs on
+    reader->record = (struct fragment_record){
+        .kind = (char)compressed.kind,
+        .id = compressed.clause_id,
+        .lits = (int*)compressed.literals,
+        .nb_lits = compressed.nb_literals,
+        .hints = (u64*)compressed.hints,
+        .nb_hints = reader->skip_hints ? 0 : compressed.nb_hints,
+        .deleted_ids = (u64*)compressed.deleted_ids,
+        .nb_deleted_ids = compressed.nb_deleted_ids,
+    };
+}
+
+static void load_plain_record(fragment_reader* reader) {
     char kind = file_reader_read_vbl_char(reader->file);
     if (file_reader_eof_reached(reader->file)) {
         reader->end_reached = true;
@@ -128,6 +175,14 @@ static void load_record(fragment_reader* reader) {
     }
     record->lits = reader->lits->data;
     record->nb_lits = reader->lits->size;
+}
+
+static void load_record(fragment_reader* reader) {
+    if (reader->end_reached) return;
+    if (reader->compressed)
+        load_compressed_record(reader);
+    else
+        load_plain_record(reader);
 }
 
 struct fragment_record* fragment_reader_next(fragment_reader* reader) {
