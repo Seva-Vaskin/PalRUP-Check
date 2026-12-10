@@ -45,12 +45,15 @@ void LiteralEncoder::encode(const std::span<const Literal> literals, RecencyCach
 void LiteralEncoder::load_codes(const std::span<const Literal> literals) {
     scratch_codes_.resize(literals.size());
     for (size_t position = 0; position < literals.size(); ++position) {
-        scratch_codes_[position] = zigzag_encode(literals[position].value);
+        scratch_codes_[position] = palrup_code(literals[position].value);
     }
     std::ranges::sort(scratch_codes_);
 
-    if (!scratch_codes_.empty() && scratch_codes_.front() == 0) {
+    if (!scratch_codes_.empty() && scratch_codes_.front() < Params::kMinLiteralCode) {
         throw OperationError("literal encoder: literal 0");
+    }
+    if (!scratch_codes_.empty() && scratch_codes_.back() > Params::kMaxLiteralCode) {
+        throw OperationError("literal encoder: literal out of range");
     }
     for (size_t position = 1; position < scratch_codes_.size(); ++position) {
         if (scratch_codes_[position] == scratch_codes_[position - 1]) {
@@ -106,7 +109,7 @@ void LiteralDecoder::decode(BitReader &in, RecencyCache &literal_cache, std::vec
 
     out.clear();
     for (const uint64_t code: scratch_codes_) {
-        out.push_back(Literal{static_cast<int32_t>(zigzag_decode(code))});
+        out.push_back(Literal{literal_from_palrup_code(code)});
     }
 }
 
@@ -126,5 +129,9 @@ uint64_t LiteralDecoder::decode_code_by_gap(const uint32_t bucket, BitReader &in
     if (gap > Params::kMaxLiteralCode - previous) {
         throw OperationError("literal decoder: corrupt stream (literal out of range)");
     }
-    return previous + gap;
+    const uint64_t code = previous + gap;
+    if (code < Params::kMinLiteralCode) {
+        throw OperationError("literal decoder: corrupt stream (literal 0)");
+    }
+    return code;
 }

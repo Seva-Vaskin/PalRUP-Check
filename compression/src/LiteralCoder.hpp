@@ -10,7 +10,8 @@
 #include "types.hpp"
 #include "utils.hpp"
 
-// Literals of one clause as zigzag codes, sorted ascending. Each code is coded as one of the ListCoding symbols:
+// Literals of one clause as 2 * |literal| + (literal < 0), sorted ascending.
+// Each code is coded as one of the ListCoding symbols:
 //
 //   MATCH  run of codes copied from earlier clauses
 //   HIT    rank of the code in the literal cache

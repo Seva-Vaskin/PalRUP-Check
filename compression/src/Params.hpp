@@ -99,6 +99,7 @@ struct Params {
     static constexpr uint64_t kMaxListLength = UINT32_MAX;
     static constexpr uint64_t kMaxThreadCount = uint64_t{1} << 16;
     static constexpr uint32_t kRecordTagCount = 5;
+    static constexpr uint64_t kMinLiteralCode = 2;
     static constexpr uint64_t kMaxLiteralCode = UINT32_MAX;
 
     uint32_t variable_count = 0;

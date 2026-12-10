@@ -1,6 +1,7 @@
 #include "PalRupReader.hpp"
 
 #include "error.hpp"
+#include "Params.hpp"
 #include "utils.hpp"
 #include "vbl.hpp"
 
@@ -41,14 +42,14 @@ ClauseId PalRupReader::read_id() const {
 
 void PalRupReader::read_literals(std::vector<Literal> &out) const {
     for (;;) {
-        const int64_t v = zigzag_decode(read_vbl(in_));
-        if (v == 0) {
+        const uint64_t code = read_vbl(in_);
+        if (code == 0) {
             return;
         }
-        if (v < INT32_MIN || v > INT32_MAX) {
-            throw OperationError("proof: literal out of 32-bit range");
+        if (code < Params::kMinLiteralCode || code > Params::kMaxLiteralCode) {
+            throw OperationError("proof: literal out of range");
         }
-        out.push_back(Literal{static_cast<int32_t>(v)});
+        out.push_back(Literal{literal_from_palrup_code(code)});
     }
 }
 

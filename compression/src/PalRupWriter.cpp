@@ -26,7 +26,7 @@ void PalRupWriter::write_id(const ClauseId id) const noexcept {
 
 void PalRupWriter::write_literals(const std::vector<Literal> &literals) const noexcept {
     for (const Literal lit: literals) {
-        out_.put_vbl(zigzag_encode(lit.value));
+        out_.put_vbl(palrup_code(lit.value));
     }
     out_.put_vbl(0);
 }
