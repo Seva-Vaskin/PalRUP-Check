@@ -9,7 +9,8 @@ project(
 
 add_subdirectory(compression)
 
-add_definitions("-std=gnu99 -Wall -Wextra -Werror -pedantic-errors -flto -lm") 
+add_definitions("-std=gnu99 -Wall -Wextra -Werror -pedantic-errors -lm")
+set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
 
 # Module Libraries
 
