@@ -67,6 +67,8 @@ add_library(palrup-compression STATIC
         src/CountingBitset.hpp
         src/RecencyCache.cpp
         src/RecencyCache.hpp
+        src/RecordBatch.cpp
+        src/RecordBatch.hpp
 )
 
 add_library(palrup::compression ALIAS palrup-compression)

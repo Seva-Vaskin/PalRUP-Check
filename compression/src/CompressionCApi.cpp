@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "PalRupCompression.hpp"
+#include "RecordBatch.hpp"
 #include "types.hpp"
 
 struct vg_reader {
@@ -97,29 +98,14 @@ struct vg_writer {
     }
 
     PalRupCompressor compressor;
-    Record add = AddRecord{};
-    Record import = ImportRecord{};
-    Record deletion = DeleteRecord{};
+    RecordBatch batch;
 };
 
 namespace {
-    void copy_literals(const int32_t *from, const uint32_t count, std::vector<Literal> &to) {
-        to.resize(count);
-        for (uint32_t position = 0; position < count; ++position) {
-            to[position] = Literal{from[position]};
-        }
-    }
-
-    void copy_clause_ids(const uint64_t *from, const uint32_t count, std::vector<ClauseId> &to) {
-        to.resize(count);
-        for (uint32_t position = 0; position < count; ++position) {
-            to[position] = ClauseId{from[position]};
-        }
-    }
-
-    [[nodiscard]] bool write(vg_writer *writer, const Record &record) {
+    template<typename Action>
+    [[nodiscard]] bool report_errors(Action action) {
         try {
-            writer->compressor.write(record);
+            action();
             return true;
         } catch (const std::exception &e) {
             std::fprintf(stderr, "vg_writer: %s\n", e.what());
@@ -127,6 +113,17 @@ namespace {
             std::fprintf(stderr, "vg_writer: unknown error\n");
         }
         return false;
+    }
+
+    void encode_batch(vg_writer &writer) {
+        writer.batch.encode_into(writer.compressor);
+        writer.batch.clear();
+    }
+
+    void encode_batch_if_full(vg_writer &writer) {
+        if (writer.batch.is_full()) {
+            encode_batch(writer);
+        }
     }
 }
 
@@ -145,37 +142,32 @@ extern "C" vg_writer *vg_writer_create(const char *path, const uint32_t nb_varia
 
 extern "C" bool vg_writer_add(vg_writer *writer, const uint64_t clause_id, const int32_t *literals,
                               const uint32_t nb_literals, const uint64_t *hints, const uint32_t nb_hints) {
-    auto &add = std::get<AddRecord>(writer->add);
-    add.id = ClauseId{clause_id};
-    copy_literals(literals, nb_literals, add.literals);
-    copy_clause_ids(hints, nb_hints, add.hints);
-    return write(writer, writer->add);
+    return report_errors([&] {
+        writer->batch.append_add(ClauseId{clause_id}, {literals, nb_literals}, {hints, nb_hints});
+        encode_batch_if_full(*writer);
+    });
 }
 
 extern "C" bool vg_writer_import(vg_writer *writer, const uint64_t clause_id, const int32_t *literals,
                                  const uint32_t nb_literals) {
-    auto &import = std::get<ImportRecord>(writer->import);
-    import.id = ClauseId{clause_id};
-    copy_literals(literals, nb_literals, import.literals);
-    return write(writer, writer->import);
+    return report_errors([&] {
+        writer->batch.append_import(ClauseId{clause_id}, {literals, nb_literals});
+        encode_batch_if_full(*writer);
+    });
 }
 
 extern "C" bool vg_writer_delete(vg_writer *writer, const uint64_t *deleted_ids, const uint32_t nb_deleted_ids) {
-    copy_clause_ids(deleted_ids, nb_deleted_ids, std::get<DeleteRecord>(writer->deletion).ids);
-    return write(writer, writer->deletion);
+    return report_errors([&] {
+        writer->batch.append_delete({deleted_ids, nb_deleted_ids});
+        encode_batch_if_full(*writer);
+    });
 }
 
 extern "C" bool vg_writer_close(vg_writer *writer) {
-    bool closed = true;
-    try {
+    const bool closed = report_errors([writer] {
+        encode_batch(*writer);
         writer->compressor.close();
-    } catch (const std::exception &e) {
-        std::fprintf(stderr, "vg_writer: %s\n", e.what());
-        closed = false;
-    } catch (...) {
-        std::fprintf(stderr, "vg_writer: unknown error\n");
-        closed = false;
-    }
+    });
     delete writer;
     return closed;
 }
