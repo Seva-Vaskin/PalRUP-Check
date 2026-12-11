@@ -3,7 +3,7 @@
 
 #include "fragment_reader.h"
 #include "file_reader.h"
-#include "compression.h"
+#include "palrup/vg.h"
 #include "utils/palrup_utils.h"
 
 #define TYPE int
