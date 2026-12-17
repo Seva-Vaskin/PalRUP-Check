@@ -23,11 +23,15 @@ namespace {
     }
 }
 
-FenwickTree::FenwickTree(const uint32_t size) : tree_(size + 1, 0) {
+FenwickTree::FenwickTree(const uint32_t size)
+    : size_(size),
+      tree_(std::max<size_t>(size_t{size} + 1, size_t{2} * std::bit_floor(std::max<uint32_t>(size, 1))),
+            kPastTheEnd) {
+    std::fill_n(tree_.begin(), size_t{size} + 1, 0);
 }
 
 void FenwickTree::add(const uint32_t index, const int32_t delta) {
-    const auto size = static_cast<uint32_t>(tree_.size() - 1);
+    const uint32_t size = size_;
     for (uint32_t node = node_of(index); node <= size; node = enclosing_node(node)) {
         tree_[node] += delta;
     }
@@ -35,7 +39,7 @@ void FenwickTree::add(const uint32_t index, const int32_t delta) {
 
 void FenwickTree::move_one(const uint32_t from, const uint32_t to) {
     CHECK(from <= to);
-    const auto size = static_cast<uint32_t>(tree_.size() - 1);
+    const uint32_t size = size_;
     for (uint32_t node = node_of(from); node < node_of(to); node = enclosing_node(node)) {
         --tree_[node];
     }
@@ -46,7 +50,7 @@ void FenwickTree::move_one(const uint32_t from, const uint32_t to) {
 }
 
 void FenwickTree::clear() {
-    std::ranges::fill(tree_, 0);
+    std::fill_n(tree_.begin(), size_t{size_} + 1, 0);
 }
 
 uint32_t FenwickTree::sum_of_first(const uint32_t count) const {
@@ -58,15 +62,14 @@ uint32_t FenwickTree::sum_of_first(const uint32_t count) const {
 }
 
 FenwickTree::IndexWithSumBefore FenwickTree::first_index_reaching_sum(const uint32_t sum) const {
-    const auto size = static_cast<uint32_t>(tree_.size() - 1);
     uint32_t index = 0;
     uint32_t remaining = sum;
-    for (uint32_t step = std::bit_floor(size); step > 0; step >>= 1) {
+    for (uint32_t step = std::bit_floor(size_); step > 0; step >>= 1) {
         const uint32_t node = index + step;
-        if (node <= size && static_cast<uint32_t>(tree_[node]) < remaining) {
-            index = node;
-            remaining -= static_cast<uint32_t>(tree_[node]);
-        }
+        const auto node_sum = static_cast<uint32_t>(tree_[node]);
+        const bool descend_right = node_sum < remaining;
+        index = descend_right ? node : index;
+        remaining -= descend_right ? node_sum : 0;
     }
     return IndexWithSumBefore{.index = index, .sum_before = sum - remaining};
 }
