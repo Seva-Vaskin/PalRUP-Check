@@ -6,12 +6,12 @@ DeleteRecordEncoder::DeleteRecordEncoder(const Params &params)
     : state_(params.delete_record, params.thread_count, params.huffman) {
 }
 
-void DeleteRecordEncoder::encode(const DeleteRecord &record, BitWriter &out) {
-    if (record.ids.size() > Params::kMaxListLength) {
+void DeleteRecordEncoder::encode(const std::span<const ClauseId> ids, BitWriter &out) {
+    if (ids.size() > Params::kMaxListLength) {
         throw OperationError("delete encoder: Delete has more than kMaxListLength ids");
     }
     scratch_entries_.clear();
-    for (const ClauseId id: record.ids) {
+    for (const ClauseId id: ids) {
         scratch_entries_.push_back(Entry{
             .thread = static_cast<uint32_t>(id.value % state_.thread_count),
             .local_id = id.value / state_.thread_count,

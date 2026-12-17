@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include "LiteralCoder.hpp"
 #include "Params.hpp"
 #include "RecencyCache.hpp"
@@ -26,7 +28,7 @@ class ImportRecordEncoder {
 public:
     explicit ImportRecordEncoder(const Params& params);
 
-    void encode(const ImportRecord &record, RecencyCache &literal_cache, BitWriter &out);
+    void encode(ClauseId id, std::span<const Literal> literals, RecencyCache &literal_cache, BitWriter &out);
 
 private:
     ImportState<HuffmanEncoder, LiteralEncoder> state_;

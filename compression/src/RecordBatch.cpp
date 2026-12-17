@@ -1,44 +1,30 @@
 #include "RecordBatch.hpp"
 
-namespace {
-    void copy_literals(const int32_t *from, const uint32_t count, std::vector<Literal> &to) {
-        to.resize(count);
-        for (uint32_t position = 0; position < count; ++position) {
-            to[position] = Literal{from[position]};
-        }
-    }
-
-    void copy_clause_ids(const uint64_t *from, const uint32_t count, std::vector<ClauseId> &to) {
-        to.resize(count);
-        for (uint32_t position = 0; position < count; ++position) {
-            to[position] = ClauseId{from[position]};
-        }
-    }
-}
+#include <algorithm>
 
 void RecordBatch::append_add(const ClauseId id, const std::span<const int32_t> literals,
                              const std::span<const uint64_t> hints) {
     entries_.push_back({.kind = Kind::Add, .literal_count = static_cast<uint32_t>(literals.size()),
                         .id_count = static_cast<uint32_t>(hints.size()), .id = id});
-    literals_.insert(literals_.end(), literals.begin(), literals.end());
-    ids_.insert(ids_.end(), hints.begin(), hints.end());
+    append_literals(literals);
+    append_ids(hints);
 }
 
 void RecordBatch::append_import(const ClauseId id, const std::span<const int32_t> literals) {
     entries_.push_back({.kind = Kind::Import, .literal_count = static_cast<uint32_t>(literals.size()),
                         .id_count = 0, .id = id});
-    literals_.insert(literals_.end(), literals.begin(), literals.end());
+    append_literals(literals);
 }
 
 void RecordBatch::append_delete(const std::span<const uint64_t> ids) {
     entries_.push_back({.kind = Kind::Delete, .literal_count = 0, .id_count = static_cast<uint32_t>(ids.size()),
                         .id = ClauseId{0}});
-    ids_.insert(ids_.end(), ids.begin(), ids.end());
+    append_ids(ids);
 }
 
 bool RecordBatch::is_full() const noexcept {
-    const size_t bytes = entries_.size() * sizeof(Entry) + literals_.size() * sizeof(int32_t)
-                         + ids_.size() * sizeof(uint64_t);
+    const size_t bytes = entries_.size() * sizeof(Entry) + literals_.size() * sizeof(Literal)
+                         + ids_.size() * sizeof(ClauseId);
     return bytes >= kCapacityBytes;
 }
 
@@ -53,31 +39,39 @@ void RecordBatch::clear() noexcept {
 }
 
 void RecordBatch::encode_into(PalRupCompressor &compressor) {
-    const int32_t *literals = literals_.data();
-    const uint64_t *ids = ids_.data();
+    const std::span<const Literal> all_literals = literals_;
+    const std::span<const ClauseId> all_ids = ids_;
+    size_t literal_start = 0;
+    size_t id_start = 0;
     for (const Entry &entry: entries_) {
+        const auto literals = all_literals.subspan(literal_start, entry.literal_count);
+        const auto ids = all_ids.subspan(id_start, entry.id_count);
         switch (entry.kind) {
-            case Kind::Add: {
-                auto &add = std::get<AddRecord>(add_slot_);
-                add.id = entry.id;
-                copy_literals(literals, entry.literal_count, add.literals);
-                copy_clause_ids(ids, entry.id_count, add.hints);
-                compressor.write(add_slot_);
+            case Kind::Add:
+                compressor.write_add(entry.id, literals, ids);
                 break;
-            }
-            case Kind::Import: {
-                auto &import = std::get<ImportRecord>(import_slot_);
-                import.id = entry.id;
-                copy_literals(literals, entry.literal_count, import.literals);
-                compressor.write(import_slot_);
+            case Kind::Import:
+                compressor.write_import(entry.id, literals);
                 break;
-            }
             case Kind::Delete:
-                copy_clause_ids(ids, entry.id_count, std::get<DeleteRecord>(delete_slot_).ids);
-                compressor.write(delete_slot_);
+                compressor.write_delete(ids);
                 break;
         }
-        literals += entry.literal_count;
-        ids += entry.id_count;
+        literal_start += entry.literal_count;
+        id_start += entry.id_count;
     }
+}
+
+void RecordBatch::append_literals(const std::span<const int32_t> literals) {
+    const size_t start = literals_.size();
+    literals_.resize(start + literals.size());
+    std::ranges::transform(literals, literals_.begin() + static_cast<std::ptrdiff_t>(start),
+                           [](const int32_t value) { return Literal{value}; });
+}
+
+void RecordBatch::append_ids(const std::span<const uint64_t> ids) {
+    const size_t start = ids_.size();
+    ids_.resize(start + ids.size());
+    std::ranges::transform(ids, ids_.begin() + static_cast<std::ptrdiff_t>(start),
+                           [](const uint64_t value) { return ClauseId{value}; });
 }

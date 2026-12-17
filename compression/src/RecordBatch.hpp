@@ -37,10 +37,10 @@ private:
     };
 
     std::vector<Entry> entries_;
-    std::vector<int32_t> literals_;
-    std::vector<uint64_t> ids_;
+    std::vector<Literal> literals_;
+    std::vector<ClauseId> ids_;
 
-    Record add_slot_ = AddRecord{};
-    Record import_slot_ = ImportRecord{};
-    Record delete_slot_ = DeleteRecord{};
+    void append_literals(std::span<const int32_t> literals);
+
+    void append_ids(std::span<const uint64_t> ids);
 };

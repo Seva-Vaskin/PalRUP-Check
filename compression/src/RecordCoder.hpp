@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 
 #include "AddClauseCoder.hpp"
 #include "BlockStream.hpp"
@@ -46,7 +47,11 @@ class RecordEncoder {
 public:
     RecordEncoder(const Params &params, BlockWriter &out);
 
-    void encode(const Record &record);
+    void encode_add(ClauseId id, std::span<const Literal> literals, std::span<const ClauseId> hints);
+
+    void encode_import(ClauseId id, std::span<const Literal> literals);
+
+    void encode_delete(std::span<const ClauseId> ids);
 
     void finish() noexcept;
 

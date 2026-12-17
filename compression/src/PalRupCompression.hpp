@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include "BlockStream.hpp"
 #include "ByteReader.hpp"
 #include "ByteWriter.hpp"
@@ -27,6 +29,12 @@ public:
 
     void write(const Record &record);
 
+    void write_add(ClauseId id, std::span<const Literal> literals, std::span<const ClauseId> hints);
+
+    void write_import(ClauseId id, std::span<const Literal> literals);
+
+    void write_delete(std::span<const ClauseId> ids);
+
     void close();
 
     static void compress_file(const char *proof_path, const char *cnf_path, const char *output_path,
@@ -38,6 +46,8 @@ private:
     BlockWriter blocks_;
     RecordEncoder encoder_;
     bool closed_ = false;
+
+    void flush_if_full();
 };
 
 class PalRupDecompressor {

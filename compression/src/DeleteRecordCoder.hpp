@@ -1,4 +1,7 @@
 #pragma once
+
+#include <span>
+
 #include "Params.hpp"
 #include "types.hpp"
 
@@ -32,7 +35,7 @@ class DeleteRecordEncoder {
 public:
     explicit DeleteRecordEncoder(const Params &params);
 
-    void encode(const DeleteRecord &record, BitWriter &out);
+    void encode(std::span<const ClauseId> ids, BitWriter &out);
 
 private:
     struct Entry {

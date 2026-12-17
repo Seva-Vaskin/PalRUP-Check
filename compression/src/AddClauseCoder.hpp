@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include "LiteralCoder.hpp"
 #include "Params.hpp"
 #include "RecencyCache.hpp"
@@ -31,7 +33,7 @@ public:
 
     void encode_update(ClauseId id, BitWriter &out);
 
-    void encode(const AddRecord &record, RecencyCache &literal_cache, BitWriter &out);
+    void encode(ClauseId id, std::span<const Literal> literals, RecencyCache &literal_cache, BitWriter &out);
 
 private:
     AddClauseState<HuffmanEncoder, LiteralEncoder> state_;

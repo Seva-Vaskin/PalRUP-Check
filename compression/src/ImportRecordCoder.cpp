@@ -6,11 +6,12 @@ ImportRecordEncoder::ImportRecordEncoder(const Params &params)
     : state_(params.import_record, params.literals, params.variable_count, params.huffman) {
 }
 
-void ImportRecordEncoder::encode(const ImportRecord &record, RecencyCache &literal_cache, BitWriter &out) {
-    const uint64_t delta = zigzag_encode(static_cast<int64_t>(record.id.value - state_.prev_id));
+void ImportRecordEncoder::encode(const ClauseId id, const std::span<const Literal> literals,
+                                 RecencyCache &literal_cache, BitWriter &out) {
+    const uint64_t delta = zigzag_encode(static_cast<int64_t>(id.value - state_.prev_id));
     state_.id_table.encode(delta, state_.id_coder, out);
-    state_.prev_id = record.id.value;
-    state_.literal_coder.encode(record.literals, literal_cache, out);
+    state_.prev_id = id.value;
+    state_.literal_coder.encode(literals, literal_cache, out);
 }
 
 ImportRecordDecoder::ImportRecordDecoder(const Params &params)

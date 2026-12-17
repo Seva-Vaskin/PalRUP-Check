@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <cstring>
 #include <string>
+#include <variant>
 
 #include "CnfHeader.hpp"
 #include "PalRupReader.hpp"
@@ -40,7 +41,32 @@ PalRupCompressor::PalRupCompressor(std::FILE *file, const CompressOptions &optio
 }
 
 void PalRupCompressor::write(const Record &record) {
-    encoder_.encode(record);
+    if (const auto *add = std::get_if<AddRecord>(&record)) {
+        write_add(add->id, add->literals, add->hints);
+    } else if (const auto *imp = std::get_if<ImportRecord>(&record)) {
+        write_import(imp->id, imp->literals);
+    } else {
+        write_delete(std::get<DeleteRecord>(record).ids);
+    }
+}
+
+void PalRupCompressor::write_add(const ClauseId id, const std::span<const Literal> literals,
+                                 const std::span<const ClauseId> hints) {
+    encoder_.encode_add(id, literals, hints);
+    flush_if_full();
+}
+
+void PalRupCompressor::write_import(const ClauseId id, const std::span<const Literal> literals) {
+    encoder_.encode_import(id, literals);
+    flush_if_full();
+}
+
+void PalRupCompressor::write_delete(const std::span<const ClauseId> ids) {
+    encoder_.encode_delete(ids);
+    flush_if_full();
+}
+
+void PalRupCompressor::flush_if_full() {
     if (blocks_.is_full()) {
         blocks_.flush();
     }

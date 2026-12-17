@@ -15,10 +15,11 @@ void AddClauseEncoder::encode_update(const ClauseId id, BitWriter &out) {
     state_.next_id = id.value;
 }
 
-void AddClauseEncoder::encode(const AddRecord &record, RecencyCache &literal_cache, BitWriter &out) {
-    CHECK(!needs_update(record.id));
-    state_.literal_coder.encode(record.literals, literal_cache, out);
-    state_.next_id = record.id.value + state_.thread_count;
+void AddClauseEncoder::encode(const ClauseId id, const std::span<const Literal> literals, RecencyCache &literal_cache,
+                              BitWriter &out) {
+    CHECK(!needs_update(id));
+    state_.literal_coder.encode(literals, literal_cache, out);
+    state_.next_id = id.value + state_.thread_count;
 }
 
 AddClauseDecoder::AddClauseDecoder(const Params &params) : state_(params) {

@@ -3,28 +3,30 @@
 RecordEncoder::RecordEncoder(const Params &params, BlockWriter &out) : out_(out), state_(params), hint_coder_(params) {
 }
 
-void RecordEncoder::encode(const Record &record) {
+void RecordEncoder::encode_add(const ClauseId id, const std::span<const Literal> literals,
+                               const std::span<const ClauseId> hints) {
     CHECK(!state_.finished);
-    if (const auto *add = std::get_if<AddRecord>(&record)) {
-        if (state_.add_clause_coder.needs_update(add->id)) {
-            put_tag(RecordTag::UpdateId);
-            state_.add_clause_coder.encode_update(add->id, out_.records());
-        }
-        put_tag(RecordTag::Add);
-        state_.add_clause_coder.encode(*add, state_.literal_cache, out_.records());
-        hint_coder_.encode(add->hints, add->id.value, out_.hints());
-        return;
+    if (state_.add_clause_coder.needs_update(id)) {
+        put_tag(RecordTag::UpdateId);
+        state_.add_clause_coder.encode_update(id, out_.records());
     }
-    if (const auto *imp = std::get_if<ImportRecord>(&record)) {
-        put_tag(RecordTag::Import);
-        state_.import_coder.encode(*imp, state_.literal_cache, out_.records());
-        hint_coder_.note_import(imp->id);
-        return;
-    }
-    const auto &deletion = std::get<DeleteRecord>(record);
+    put_tag(RecordTag::Add);
+    state_.add_clause_coder.encode(id, literals, state_.literal_cache, out_.records());
+    hint_coder_.encode(hints, id.value, out_.hints());
+}
+
+void RecordEncoder::encode_import(const ClauseId id, const std::span<const Literal> literals) {
+    CHECK(!state_.finished);
+    put_tag(RecordTag::Import);
+    state_.import_coder.encode(id, literals, state_.literal_cache, out_.records());
+    hint_coder_.note_import(id);
+}
+
+void RecordEncoder::encode_delete(const std::span<const ClauseId> ids) {
+    CHECK(!state_.finished);
     put_tag(RecordTag::Delete);
-    state_.delete_coder.encode(deletion, out_.records());
-    hint_coder_.note_delete(deletion.ids);
+    state_.delete_coder.encode(ids, out_.records());
+    hint_coder_.note_delete(ids);
 }
 
 void RecordEncoder::put_tag(const RecordTag tag) noexcept {
