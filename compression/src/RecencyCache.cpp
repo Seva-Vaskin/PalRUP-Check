@@ -151,13 +151,15 @@ uint32_t RecencyRanking::first_move_after_last_move_of(const uint32_t slot) cons
 }
 
 KeySlotMap::KeySlotMap(const uint32_t capacity)
-    : entries_(std::bit_ceil(kSizePerCapacity * std::max<uint32_t>(capacity, 1))),
+    : key_of_slot_(capacity, 0),
+      entries_(std::bit_ceil(kSizePerCapacity * std::max<uint32_t>(capacity, 1))),
       mask_(entries_.size() - 1),
       shift_(64 - static_cast<uint32_t>(std::countr_zero(entries_.size()))) {
+    CHECK(shift_ >= 32);
 }
 
-uint64_t KeySlotMap::home_of(const uint64_t key) const noexcept {
-    return (key * kFibonacciHashMultiplier) >> shift_;
+uint64_t KeySlotMap::home_of(const Entry &entry) const noexcept {
+    return entry.hash_high >> (shift_ - 32);
 }
 
 uint64_t KeySlotMap::next(uint64_t position) const noexcept { return (position + 1) & mask_; }
@@ -165,11 +167,14 @@ uint64_t KeySlotMap::next(uint64_t position) const noexcept { return (position +
 uint64_t KeySlotMap::distance(uint64_t from, uint64_t to) const noexcept { return (to - from) & mask_; }
 
 uint64_t KeySlotMap::probe(const uint64_t key) const {
-    uint64_t position = home_of(key);
-    while (entries_[position].slot != kEmpty && entries_[position].key != key) {
-        position = next(position);
+    const uint64_t hash = hash_of(key);
+    const auto hash_high = static_cast<uint32_t>(hash >> 32);
+    for (uint64_t position = hash >> shift_;; position = next(position)) {
+        const Entry &entry = entries_[position];
+        if (entry.slot == kEmpty || (entry.hash_high == hash_high && key_of_slot_[entry.slot] == key)) {
+            return position;
+        }
     }
-    return position;
 }
 
 std::optional<uint32_t> KeySlotMap::find(const uint64_t key) const {
@@ -180,17 +185,20 @@ std::optional<uint32_t> KeySlotMap::find(const uint64_t key) const {
     return entry.slot;
 }
 
+uint64_t KeySlotMap::key_of(const uint32_t slot) const noexcept { return key_of_slot_[slot]; }
+
 void KeySlotMap::insert(const uint64_t key, const uint32_t slot) {
     const uint64_t position = probe(key);
     CHECK(entries_[position].slot == kEmpty);
-    entries_[position] = Entry{.key = key, .slot = slot};
+    key_of_slot_[slot] = key;
+    entries_[position] = Entry{.hash_high = static_cast<uint32_t>(hash_of(key) >> 32), .slot = slot};
 }
 
 void KeySlotMap::erase(const uint64_t key) {
     uint64_t hole = probe(key);
     CHECK(entries_[hole].slot != kEmpty);
     for (uint64_t position = next(hole); entries_[position].slot != kEmpty; position = next(position)) {
-        const uint64_t home = home_of(entries_[position].key);
+        const uint64_t home = home_of(entries_[position]);
         if (distance(home, position) >= distance(hole, position)) {
             entries_[hole] = entries_[position];
             hole = position;
@@ -207,8 +215,7 @@ uint32_t RecencyCache::capacity_for(const uint8_t cache_bits) {
 RecencyCache::RecencyCache(const uint8_t cache_bits)
     : capacity_(capacity_for(cache_bits)),
       ranking_(capacity_),
-      key_of_slot_(capacity_, 0),
-      slot_of_key_(capacity_) {
+      key_slot_map_(capacity_) {
     free_slots_.reserve(capacity_);
     for (uint32_t slot = capacity_; slot-- > 0;) {
         free_slots_.push_back(slot);
@@ -216,11 +223,11 @@ RecencyCache::RecencyCache(const uint8_t cache_bits)
 }
 
 bool RecencyCache::contains(const uint64_t key) const {
-    return slot_of_key_.find(key).has_value();
+    return key_slot_map_.find(key).has_value();
 }
 
 std::optional<uint32_t> RecencyCache::rank_of(const uint64_t key) const {
-    const auto slot = slot_of_key_.find(key);
+    const auto slot = key_slot_map_.find(key);
     if (!slot) {
         return std::nullopt;
     }
@@ -228,11 +235,11 @@ std::optional<uint32_t> RecencyCache::rank_of(const uint64_t key) const {
 }
 
 uint64_t RecencyCache::key_at_rank(const uint32_t rank) const {
-    return key_of_slot_[ranking_.slot_at_rank(rank)];
+    return key_slot_map_.key_of(ranking_.slot_at_rank(rank));
 }
 
 std::optional<uint32_t> RecencyCache::rank_then_make_most_recent(const uint64_t key) {
-    const auto slot = slot_of_key_.find(key);
+    const auto slot = key_slot_map_.find(key);
     if (!slot) {
         return std::nullopt;
     }
@@ -242,11 +249,11 @@ std::optional<uint32_t> RecencyCache::rank_then_make_most_recent(const uint64_t 
 }
 
 uint64_t RecencyCache::make_most_recent_at_rank(const uint32_t rank) {
-    return key_of_slot_[ranking_.make_most_recent_at_rank(rank)];
+    return key_slot_map_.key_of(ranking_.make_most_recent_at_rank(rank));
 }
 
 bool RecencyCache::make_most_recent_if_cached(const uint64_t key) {
-    const auto slot = slot_of_key_.find(key);
+    const auto slot = key_slot_map_.find(key);
     if (!slot) {
         return false;
     }
@@ -263,24 +270,23 @@ void RecencyCache::insert(const uint64_t key) {
     }
     const uint32_t slot = free_slots_.back();
     free_slots_.pop_back();
-    key_of_slot_[slot] = key;
-    slot_of_key_.insert(key, slot);
+    key_slot_map_.insert(key, slot);
     ranking_.make_most_recent(slot);
 }
 
 void RecencyCache::remove(const uint64_t key) {
-    const auto slot = slot_of_key_.find(key);
+    const auto slot = key_slot_map_.find(key);
     if (!slot) {
         return;
     }
     ranking_.remove(*slot);
     free_slots_.push_back(*slot);
-    slot_of_key_.erase(key);
+    key_slot_map_.erase(key);
 }
 
 void RecencyCache::evict_least_recent() {
     const uint32_t slot = ranking_.least_recent_slot();
-    slot_of_key_.erase(key_of_slot_[slot]);
+    key_slot_map_.erase(key_slot_map_.key_of(slot));
     ranking_.remove(slot);
     free_slots_.push_back(slot);
 }

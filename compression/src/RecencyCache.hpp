@@ -80,6 +80,8 @@ public:
 
     [[nodiscard]] std::optional<uint32_t> find(uint64_t key) const;
 
+    [[nodiscard]] uint64_t key_of(uint32_t slot) const noexcept;
+
     void insert(uint64_t key, uint32_t slot);
 
     void erase(uint64_t key);
@@ -89,16 +91,20 @@ private:
     static constexpr uint64_t kSizePerCapacity = 4;
     static constexpr uint64_t kFibonacciHashMultiplier = 0x9E3779B97F4A7C15;
 
+    /// the key itself is in key_of_slot_, so that the table stays small
     struct Entry {
-        uint64_t key = 0;
+        uint32_t hash_high = 0;
         uint32_t slot = kEmpty;
     };
 
+    std::vector<uint64_t> key_of_slot_;
     std::vector<Entry> entries_;
     uint64_t mask_;
     uint32_t shift_;
 
-    [[nodiscard]] uint64_t home_of(uint64_t key) const noexcept;
+    [[nodiscard]] static uint64_t hash_of(const uint64_t key) noexcept { return key * kFibonacciHashMultiplier; }
+
+    [[nodiscard]] uint64_t home_of(const Entry &entry) const noexcept;
 
     [[nodiscard]] uint64_t next(uint64_t position) const noexcept;
 
@@ -138,8 +144,7 @@ public:
 private:
     uint32_t capacity_;
     RecencyRanking ranking_;
-    std::vector<uint64_t> key_of_slot_;
-    KeySlotMap slot_of_key_;
+    KeySlotMap key_slot_map_;
     std::vector<uint32_t> free_slots_;
 
     [[nodiscard]] static uint32_t capacity_for(uint8_t cache_bits);
