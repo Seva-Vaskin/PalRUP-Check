@@ -5,14 +5,14 @@
 
 #include "error.hpp"
 
-RecencyRanking::RecencyRanking(const uint32_t slot_count)
+RecencyRanking::StampOrder::StampOrder(const uint32_t slot_count)
     : stamp_limit_(2 * std::max<uint32_t>(slot_count, 1)),
       stamp_of_slot_(slot_count, kNoStamp),
       slot_of_stamp_(stamp_limit_ + 1, 0),
       used_stamps_(stamp_limit_) {
 }
 
-void RecencyRanking::make_most_recent(const uint32_t slot) {
+void RecencyRanking::StampOrder::make_most_recent(const uint32_t slot) {
     if (next_stamp_ > stamp_limit_) {
         renumber_stamps();
     }
@@ -28,7 +28,7 @@ void RecencyRanking::make_most_recent(const uint32_t slot) {
     }
 }
 
-void RecencyRanking::remove(const uint32_t slot) {
+void RecencyRanking::StampOrder::remove(const uint32_t slot) {
     const uint32_t stamp = stamp_of_slot_[slot];
     if (stamp == kNoStamp) {
         return;
@@ -38,20 +38,20 @@ void RecencyRanking::remove(const uint32_t slot) {
     --size_;
 }
 
-uint32_t RecencyRanking::rank_of(const uint32_t slot) const {
+uint32_t RecencyRanking::StampOrder::rank_of(const uint32_t slot) const {
     const uint32_t stamp = stamp_of_slot_[slot];
     CHECK(stamp != kNoStamp);
     const uint32_t this_and_older = used_stamps_.count_up_to(stamp);
     return size_ - this_and_older;
 }
 
-uint32_t RecencyRanking::slot_at_rank(const uint32_t rank) const {
+uint32_t RecencyRanking::StampOrder::slot_at_rank(const uint32_t rank) const {
     CHECK(rank < size_);
     const uint32_t older = size_ - 1 - rank;
     return slot_of_stamp_[used_stamps_.element_at(older)];
 }
 
-uint32_t RecencyRanking::least_recent_slot() {
+uint32_t RecencyRanking::StampOrder::least_recent_slot() {
     CHECK(size_ > 0);
     while (!used_stamps_.contains(oldest_stamp_)) {
         ++oldest_stamp_;
@@ -59,7 +59,7 @@ uint32_t RecencyRanking::least_recent_slot() {
     return slot_of_stamp_[oldest_stamp_];
 }
 
-void RecencyRanking::renumber_stamps() {
+void RecencyRanking::StampOrder::renumber_stamps() {
     uint32_t new_stamp = 0;
     const std::vector<uint64_t> &words = used_stamps_.words();
     for (uint32_t w = 0; w < words.size(); ++w) {
@@ -76,6 +76,78 @@ void RecencyRanking::renumber_stamps() {
     used_stamps_.insert_interval(1, size_);
     next_stamp_ = size_ + 1;
     oldest_stamp_ = 1;
+}
+
+RecencyRanking::RecencyRanking(const uint32_t slot_count) : stamp_order_(slot_count) {
+}
+
+void RecencyRanking::make_most_recent(const uint32_t slot) {
+    apply_deferred_moves();
+    stamp_order_.make_most_recent(slot);
+}
+
+uint32_t RecencyRanking::make_most_recent_at_rank(const uint32_t rank) {
+    const uint32_t slot = slot_at_rank(rank);
+    deferred_slots_[deferred_move_count_] = slot;
+    deferred_ranks_[deferred_move_count_] = rank;
+    ++deferred_move_count_;
+    if (deferred_move_count_ == kMaxDeferredMoves) {
+        apply_deferred_moves();
+    }
+    return slot;
+}
+
+void RecencyRanking::remove(const uint32_t slot) {
+    apply_deferred_moves();
+    stamp_order_.remove(slot);
+}
+
+uint32_t RecencyRanking::rank_of(const uint32_t slot) const {
+    const uint32_t first_move = first_move_after_last_move_of(slot);
+    uint32_t rank = first_move == 0 ? stamp_order_.rank_of(slot) : 0;
+    /// a move adds 1 to the ranks below the rank it took its slot from
+    for (uint32_t move = first_move; move < deferred_move_count_; ++move) {
+        rank += rank < deferred_ranks_[move] ? 1 : 0;
+    }
+    return rank;
+}
+
+uint32_t RecencyRanking::slot_at_rank(uint32_t rank) const {
+    CHECK(rank < size());
+    /// undoing a move takes 1 from the ranks up to the rank it took its slot from
+    for (uint32_t move = deferred_move_count_; move-- > 0;) {
+        if (rank == 0) {
+            return deferred_slots_[move];
+        }
+        rank -= rank <= deferred_ranks_[move] ? 1 : 0;
+    }
+    return stamp_order_.slot_at_rank(rank);
+}
+
+uint32_t RecencyRanking::least_recent_slot() {
+    apply_deferred_moves();
+    return stamp_order_.least_recent_slot();
+}
+
+void RecencyRanking::apply_deferred_moves() {
+    if (deferred_move_count_ != 0) [[unlikely]] {
+        move_deferred_slots_to_front();
+    }
+}
+
+void RecencyRanking::move_deferred_slots_to_front() {
+    for (uint32_t move = 0; move < deferred_move_count_; ++move) {
+        stamp_order_.make_most_recent(deferred_slots_[move]);
+    }
+    deferred_move_count_ = 0;
+}
+
+uint32_t RecencyRanking::first_move_after_last_move_of(const uint32_t slot) const {
+    uint32_t first_move = deferred_move_count_;
+    while (first_move > 0 && deferred_slots_[first_move - 1] != slot) {
+        --first_move;
+    }
+    return first_move;
 }
 
 KeySlotMap::KeySlotMap(const uint32_t capacity)
@@ -170,9 +242,7 @@ std::optional<uint32_t> RecencyCache::rank_then_make_most_recent(const uint64_t 
 }
 
 uint64_t RecencyCache::make_most_recent_at_rank(const uint32_t rank) {
-    const uint32_t slot = ranking_.slot_at_rank(rank);
-    ranking_.make_most_recent(slot);
-    return key_of_slot_[slot];
+    return key_of_slot_[ranking_.make_most_recent_at_rank(rank)];
 }
 
 bool RecencyCache::make_most_recent_if_cached(const uint64_t key) {

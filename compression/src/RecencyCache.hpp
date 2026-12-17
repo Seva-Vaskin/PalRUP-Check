@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -12,6 +13,9 @@ public:
 
     void make_most_recent(uint32_t slot);
 
+    /// the slot at rank becomes the most recent; returns that slot
+    [[nodiscard]] uint32_t make_most_recent_at_rank(uint32_t rank);
+
     void remove(uint32_t slot);
 
     [[nodiscard]] uint32_t rank_of(uint32_t slot) const;
@@ -20,20 +24,54 @@ public:
 
     [[nodiscard]] uint32_t least_recent_slot();
 
-    [[nodiscard]] uint32_t size() const noexcept { return size_; }
+    [[nodiscard]] uint32_t size() const noexcept { return stamp_order_.size(); }
 
 private:
-    static constexpr uint32_t kNoStamp = 0;
+    /// The order kept as stamps: a slot made most recent gets the next stamp, rank = number of newer stamps.
+    class StampOrder {
+    public:
+        explicit StampOrder(uint32_t slot_count);
 
-    uint32_t stamp_limit_;
-    std::vector<uint32_t> stamp_of_slot_;
-    std::vector<uint32_t> slot_of_stamp_;
-    CountingBitset used_stamps_;
-    uint32_t next_stamp_ = 1;
-    uint32_t oldest_stamp_ = 1;
-    uint32_t size_ = 0;
+        void make_most_recent(uint32_t slot);
 
-    void renumber_stamps();
+        void remove(uint32_t slot);
+
+        [[nodiscard]] uint32_t rank_of(uint32_t slot) const;
+
+        [[nodiscard]] uint32_t slot_at_rank(uint32_t rank) const;
+
+        [[nodiscard]] uint32_t least_recent_slot();
+
+        [[nodiscard]] uint32_t size() const noexcept { return size_; }
+
+    private:
+        static constexpr uint32_t kNoStamp = 0;
+
+        uint32_t stamp_limit_;
+        std::vector<uint32_t> stamp_of_slot_;
+        std::vector<uint32_t> slot_of_stamp_;
+        CountingBitset used_stamps_;
+        uint32_t next_stamp_ = 1;
+        uint32_t oldest_stamp_ = 1;
+        uint32_t size_ = 0;
+
+        void renumber_stamps();
+    };
+
+    static constexpr uint32_t kMaxDeferredMoves = 16;
+
+    StampOrder stamp_order_;
+    /// deferred move m took the slot deferred_slots_[m] from rank deferred_ranks_[m] to rank 0; oldest first
+    std::array<uint32_t, kMaxDeferredMoves> deferred_slots_ = {};
+    std::array<uint32_t, kMaxDeferredMoves> deferred_ranks_ = {};
+    uint32_t deferred_move_count_ = 0;
+
+    void apply_deferred_moves();
+
+    void move_deferred_slots_to_front();
+
+    /// the deferred moves after the newest one of slot; all of them if slot has none
+    [[nodiscard]] uint32_t first_move_after_last_move_of(uint32_t slot) const;
 };
 
 class KeySlotMap {
