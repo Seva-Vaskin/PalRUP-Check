@@ -34,13 +34,16 @@ PalRupCompressor::PalRupCompressor(const char *path, const CompressOptions &opti
 PalRupCompressor::PalRupCompressor(std::FILE *file, const CompressOptions &options)
     : bytes_(file),
       params_(make_params(options)),
-      bits_(bytes_),
-      encoder_(params_, bits_) {
+      blocks_(bytes_),
+      encoder_(params_, blocks_) {
     params_.write(bytes_);
 }
 
 void PalRupCompressor::write(const Record &record) {
     encoder_.encode(record);
+    if (blocks_.is_full()) {
+        blocks_.flush();
+    }
 }
 
 void PalRupCompressor::close() {
@@ -49,7 +52,8 @@ void PalRupCompressor::close() {
     }
     closed_ = true;
     encoder_.finish();
-    bits_.close();
+    blocks_.flush();
+    bytes_.close();
     if (bytes_.has_error()) {
         throw OperationError("compressor: write error");
     }
@@ -69,7 +73,7 @@ void PalRupCompressor::compress_file(const char *proof_path, const char *cnf_pat
     PalRupCompressor compressor(output_path, options);
     PalRupReader reader(proof);
     while (const Record *record = reader.read()) {
-        compressor.encoder_.encode(*record);
+        compressor.write(*record);
     }
     if (proof.has_error()) {
         throw OperationError(std::string("read error: ") + proof_path);
@@ -77,13 +81,14 @@ void PalRupCompressor::compress_file(const char *proof_path, const char *cnf_pat
     compressor.close();
 }
 
-PalRupDecompressor::PalRupDecompressor(const char *path) : PalRupDecompressor(open_file(path, "rb")) {
+PalRupDecompressor::PalRupDecompressor(const char *path, const HintMode hints)
+    : PalRupDecompressor(open_file(path, "rb"), hints) {
 }
 
-PalRupDecompressor::PalRupDecompressor(std::FILE *file)
+PalRupDecompressor::PalRupDecompressor(std::FILE *file, const HintMode hints)
     : bytes_(file),
-      bits_(bytes_),
-      decoder_(Params::read(bytes_), bits_) {
+      blocks_(bytes_, hints),
+      decoder_(Params::read(bytes_), blocks_, hints) {
 }
 
 const Record *PalRupDecompressor::read() {
@@ -91,7 +96,7 @@ const Record *PalRupDecompressor::read() {
 }
 
 void PalRupDecompressor::decompress_file(const char *input_path, const char *output_path) {
-    PalRupDecompressor decompressor(input_path);
+    PalRupDecompressor decompressor(input_path, HintMode::Read);
     ByteWriter bytes(open_file(output_path, "wb"));
     const PalRupWriter writer(bytes);
     while (const Record *record = decompressor.read()) {

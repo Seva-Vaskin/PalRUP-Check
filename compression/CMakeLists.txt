@@ -21,6 +21,8 @@ add_library(palrup-compression STATIC
         src/ByteWriter.hpp
         src/BitReader.hpp
         src/BitWriter.hpp
+        src/BlockStream.cpp
+        src/BlockStream.hpp
         src/HuffmanCoder.cpp
         src/HuffmanCoder.hpp
         src/CanonicalCode.cpp
@@ -54,8 +56,8 @@ add_library(palrup-compression STATIC
         src/CnfHeader.hpp
         src/HintCoder.cpp
         src/HintCoder.hpp
-        src/AddRecordCoder.cpp
-        src/AddRecordCoder.hpp
+        src/AddClauseCoder.cpp
+        src/AddClauseCoder.hpp
         src/PalRupCompression.cpp
         src/PalRupCompression.hpp
         src/MatchCoder.cpp

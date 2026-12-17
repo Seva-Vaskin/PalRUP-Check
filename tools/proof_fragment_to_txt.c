@@ -39,7 +39,7 @@ int main(int argc, char *argv[]) {
     drup = !memcmp(PATH_IN + in_length - suffix_len, DRUP_FRAGMENT_NAME, strlen(DRUP_FRAGMENT_NAME));
     printf("* recognized %s format\n", drup ? DRUP_FORMAT : LRUP_FORMAT);
 
-    reader = fragment_reader_open(PATH_IN, drup, 1048576);
+    reader = fragment_reader_open(PATH_IN, drup, false, 1048576);
     if (!reader) {
         printf("* [ERROR] Could not open input file at %s. ABORT.\n", PATH_IN);
         abort();

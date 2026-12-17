@@ -23,7 +23,7 @@ typedef struct vg_record {
 
 typedef struct vg_reader vg_reader;
 
-vg_reader *vg_reader_init(FILE *file);
+vg_reader *vg_reader_init(FILE *file, bool skip_hints);
 
 bool vg_reader_next(vg_reader *reader, vg_record *record);
 

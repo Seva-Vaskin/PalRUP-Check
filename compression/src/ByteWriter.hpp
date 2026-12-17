@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <span>
 
 #include "error.hpp"
 
@@ -21,6 +22,8 @@ public:
     void put_u32_be(uint32_t word) noexcept;
 
     void put_vbl(uint64_t value) noexcept;
+
+    void put_bytes(std::span<const uint8_t> bytes) noexcept;
 
     void flush() noexcept;
 

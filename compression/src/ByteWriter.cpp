@@ -1,5 +1,7 @@
 #include "ByteWriter.hpp"
 
+#include <cstring>
+
 #include "vbl.hpp"
 
 ByteWriter::ByteWriter(std::FILE *file) noexcept : file_(file) {
@@ -32,6 +34,17 @@ void ByteWriter::put_vbl(const uint64_t value) noexcept {
     write_vbl(value, [this](const uint64_t byte) {
         buf_[pos_++] = static_cast<uint8_t>(byte);
     });
+}
+
+void ByteWriter::put_bytes(const std::span<const uint8_t> bytes) noexcept {
+    if (bytes.size() > kSize - pos_) {
+        flush();
+        CHECK(file_ != nullptr);
+        std::fwrite(bytes.data(), 1, bytes.size(), file_);
+        return;
+    }
+    std::memcpy(buf_ + pos_, bytes.data(), bytes.size());
+    pos_ += bytes.size();
 }
 
 void ByteWriter::flush() noexcept {

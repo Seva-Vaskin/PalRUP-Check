@@ -1,9 +1,6 @@
 #include "BitWriter.hpp"
 
-BitWriter::BitWriter(ByteWriter &out) noexcept: out_(out) {
-}
-
-BitWriter::~BitWriter() { flush(); }
+#include "error.hpp"
 
 void BitWriter::put_bits(const uint64_t value, const uint32_t count) noexcept {
     CHECK(count <= 64);
@@ -20,23 +17,31 @@ void BitWriter::put_chunk(const uint64_t value, const uint32_t count) noexcept {
     cnt_ += count;
     if (cnt_ >= 32) {
         cnt_ -= 32;
-        out_.put_u32_be(static_cast<uint32_t>(acc_ >> cnt_));
+        put_u32_be(static_cast<uint32_t>(acc_ >> cnt_));
     }
 }
 
-void BitWriter::flush() noexcept {
+void BitWriter::put_u32_be(const uint32_t word) noexcept {
+    const uint8_t word_bytes[4] = {
+        static_cast<uint8_t>(word >> 24), static_cast<uint8_t>(word >> 16),
+        static_cast<uint8_t>(word >> 8), static_cast<uint8_t>(word),
+    };
+    bytes_.insert(bytes_.end(), word_bytes, word_bytes + 4);
+}
+
+void BitWriter::align_to_byte() noexcept {
     while (cnt_ >= 8) {
         cnt_ -= 8;
-        out_.put(static_cast<uint8_t>(acc_ >> cnt_));
+        bytes_.push_back(static_cast<uint8_t>(acc_ >> cnt_));
     }
     if (cnt_ != 0) {
-        out_.put(static_cast<uint8_t>(acc_ << (8 - cnt_)));
+        bytes_.push_back(static_cast<uint8_t>(acc_ << (8 - cnt_)));
         cnt_ = 0;
     }
-    out_.flush();
 }
 
-void BitWriter::close() noexcept {
-    flush();
-    out_.close();
+void BitWriter::clear() noexcept {
+    bytes_.clear();
+    acc_ = 0;
+    cnt_ = 0;
 }

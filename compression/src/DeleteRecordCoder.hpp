@@ -1,6 +1,5 @@
 #pragma once
 #include "Params.hpp"
-#include "RecencyCache.hpp"
 #include "types.hpp"
 
 template<typename HuffmanCoder>
@@ -33,7 +32,7 @@ class DeleteRecordEncoder {
 public:
     explicit DeleteRecordEncoder(const Params &params);
 
-    void encode(const DeleteRecord &record, RecencyCache &cache, BitWriter &out);
+    void encode(const DeleteRecord &record, BitWriter &out);
 
 private:
     struct Entry {
@@ -56,7 +55,7 @@ class DeleteRecordDecoder {
 public:
     explicit DeleteRecordDecoder(const Params &params);
 
-    void decode(BitReader &in, RecencyCache &cache, DeleteRecord &out);
+    void decode(BitReader &in, DeleteRecord &out);
 
 private:
     DeleteState<HuffmanDecoder> state_;

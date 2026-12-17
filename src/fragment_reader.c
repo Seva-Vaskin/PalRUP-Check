@@ -36,15 +36,16 @@ static bool has_suffix(const char* str, const char* suffix) {
     return str_len >= suffix_len && !strcmp(str + str_len - suffix_len, suffix);
 }
 
-fragment_reader* fragment_reader_open(const char* path, bool drup, u64 buffer_size_bytes) {
+fragment_reader* fragment_reader_open(const char* path, bool drup, bool skip_hints, u64 buffer_size_bytes) {
     bool compressed = has_suffix(path, COMPRESSED_FRAGMENT_SUFFIX);
     COND_ERR(compressed && drup, "Compressed DRUP fragments are not supported: %s", path);
     FILE* file = fopen(path, "rb");
     if (!file) return NULL;
     fragment_reader* reader = palrup_utils_calloc(1, sizeof(fragment_reader));
     reader->drup = drup;
+    reader->skip_hints = skip_hints;
     if (compressed) {
-        reader->compressed = vg_reader_init(file);
+        reader->compressed = vg_reader_init(file, skip_hints);
     } else {
         reader->file = file_reader_init(buffer_size_bytes, file, 0);
         reader->lits = int_vec_init(1);
@@ -53,13 +54,14 @@ fragment_reader* fragment_reader_open(const char* path, bool drup, u64 buffer_si
     return reader;
 }
 
-fragment_reader* fragment_reader_open_plain_or_compressed(const char* path, bool drup, u64 buffer_size_bytes) {
-    fragment_reader* reader = fragment_reader_open(path, drup, buffer_size_bytes);
+fragment_reader* fragment_reader_open_plain_or_compressed(const char* path, bool drup, bool skip_hints,
+                                                          u64 buffer_size_bytes) {
+    fragment_reader* reader = fragment_reader_open(path, drup, skip_hints, buffer_size_bytes);
     if (reader) return reader;
 
     char compressed_path[strlen(path) + strlen(COMPRESSED_FRAGMENT_SUFFIX) + 1];
     snprintf(compressed_path, sizeof(compressed_path), "%s%s", path, COMPRESSED_FRAGMENT_SUFFIX);
-    reader = fragment_reader_open(compressed_path, drup, buffer_size_bytes);
+    reader = fragment_reader_open(compressed_path, drup, skip_hints, buffer_size_bytes);
     if (reader) LOG("Read compressed proof fragment %s", compressed_path);
     return reader;
 }
@@ -129,7 +131,7 @@ static void load_compressed_record(fragment_reader* reader) {
         .lits = (int*)compressed.literals,
         .nb_lits = compressed.nb_literals,
         .hints = (u64*)compressed.hints,
-        .nb_hints = reader->skip_hints ? 0 : compressed.nb_hints,
+        .nb_hints = compressed.nb_hints,
         .deleted_ids = (u64*)compressed.deleted_ids,
         .nb_deleted_ids = compressed.nb_deleted_ids,
     };
@@ -189,10 +191,6 @@ struct fragment_record* fragment_reader_next(fragment_reader* reader) {
     if (!reader->record_loaded) load_record(reader);
     reader->record_loaded = false;
     return reader->end_reached ? NULL : &reader->record;
-}
-
-void fragment_reader_skip_hints(fragment_reader* reader) {
-    reader->skip_hints = true;
 }
 
 bool fragment_reader_at_end(fragment_reader* reader) {

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "BitReader.hpp"
-#include "BitWriter.hpp"
+#include "BlockStream.hpp"
 #include "ByteReader.hpp"
 #include "ByteWriter.hpp"
 #include "Params.hpp"
@@ -36,16 +35,16 @@ public:
 private:
     ByteWriter bytes_;
     Params params_;
-    BitWriter bits_;
+    BlockWriter blocks_;
     RecordEncoder encoder_;
     bool closed_ = false;
 };
 
 class PalRupDecompressor {
 public:
-    explicit PalRupDecompressor(const char *path);
+    PalRupDecompressor(const char *path, HintMode hints);
 
-    explicit PalRupDecompressor(std::FILE *file);
+    PalRupDecompressor(std::FILE *file, HintMode hints);
 
     PalRupDecompressor(const PalRupDecompressor &) = delete;
 
@@ -57,6 +56,6 @@ public:
 
 private:
     ByteReader bytes_;
-    BitReader bits_;
+    BlockReader blocks_;
     RecordDecoder decoder_;
 };

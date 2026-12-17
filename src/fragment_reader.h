@@ -26,9 +26,9 @@ struct fragment_record {
 
 typedef struct fragment_reader fragment_reader;
 
-fragment_reader* fragment_reader_open(const char* path, bool drup, u64 buffer_size_bytes);
-fragment_reader* fragment_reader_open_plain_or_compressed(const char* path, bool drup, u64 buffer_size_bytes);
-void fragment_reader_skip_hints(fragment_reader* reader);
+fragment_reader* fragment_reader_open(const char* path, bool drup, bool skip_hints, u64 buffer_size_bytes);
+fragment_reader* fragment_reader_open_plain_or_compressed(const char* path, bool drup, bool skip_hints,
+                                                          u64 buffer_size_bytes);
 
 struct fragment_record* fragment_reader_next(fragment_reader* reader);
 bool fragment_reader_at_end(fragment_reader* reader);

@@ -491,7 +491,7 @@ void local_checker_init(struct options* options) {
     lrup_out = file_writer_init(lrup_file, options->write_buffer_size);
     #endif
 
-    proof = fragment_reader_open_plain_or_compressed(fragment_path, lc_drup, options->read_buffer_size);
+    proof = fragment_reader_open_plain_or_compressed(fragment_path, lc_drup, false, options->read_buffer_size);
     COND_ERR(!proof, "Proof fragment could not be opened at %s", fragment_path);
 
     if (!fragment_reader_at_end(proof)) {

@@ -1,12 +1,14 @@
 #pragma once
 
-#include "ByteWriter.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
 
+/// Bits, most significant first, collected in memory.
 class BitWriter {
 public:
-    explicit BitWriter(ByteWriter &out) noexcept;
-
-    ~BitWriter();
+    BitWriter() = default;
 
     BitWriter(const BitWriter &) = delete;
 
@@ -14,14 +16,20 @@ public:
 
     void put_bits(uint64_t value, uint32_t count) noexcept;
 
-    void flush() noexcept;
+    void align_to_byte() noexcept;
 
-    void close() noexcept;
+    [[nodiscard]] std::span<const uint8_t> bytes() const noexcept { return bytes_; }
+
+    [[nodiscard]] size_t byte_count() const noexcept { return bytes_.size(); }
+
+    void clear() noexcept;
 
 private:
-    ByteWriter &out_;
+    std::vector<uint8_t> bytes_;
     uint64_t acc_ = 0;
     unsigned cnt_ = 0;
 
     void put_chunk(uint64_t value, uint32_t count) noexcept;
+
+    void put_u32_be(uint32_t word) noexcept;
 };

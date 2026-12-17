@@ -11,7 +11,7 @@
 #include "types.hpp"
 
 struct vg_reader {
-    explicit vg_reader(std::FILE *file) : decompressor(file) {
+    vg_reader(std::FILE *file, const HintMode hints) : decompressor(file, hints) {
     }
 
     PalRupDecompressor decompressor;
@@ -64,9 +64,9 @@ namespace {
     }
 }
 
-extern "C" vg_reader *vg_reader_init(std::FILE *file) {
+extern "C" vg_reader *vg_reader_init(std::FILE *file, const bool skip_hints) {
     try {
-        return new vg_reader(file);
+        return new vg_reader(file, skip_hints ? HintMode::Skip : HintMode::Read);
     } catch (const std::exception &e) {
         exit_with_error(e.what());
     } catch (...) {

@@ -27,40 +27,48 @@ struct HintCoding : ListCoding<HuffmanCoder, MatchCoder> {
 
 class HintEncoder {
 public:
-    HintEncoder(const HintParams &params, const CacheParams &cache, const HuffmanModel::Config &huffman);
+    explicit HintEncoder(const Params &params);
 
-    void encode(std::span<const ClauseId> hints, uint64_t clause_id, RecencyCache &clause_id_cache, BitWriter &out);
+    void encode(std::span<const ClauseId> hints, uint64_t clause_id, BitWriter &out);
+
+    void note_import(ClauseId id);
+
+    void note_delete(std::span<const ClauseId> ids);
 
 private:
     using Coding = HintCoding<HuffmanEncoder, MatchEncoder>;
 
     Coding coding_;
+    RecencyCache clause_id_cache_;
     std::vector<uint64_t> scratch_hints_;
     std::vector<uint64_t> scratch_hints_to_cache_;
 
     void load_hints(std::span<const ClauseId> hints);
 
-    ALWAYS_INLINE void encode_single_hint(size_t position, uint64_t clause_id, RecencyCache &clause_id_cache,
-                                          BitWriter &out);
+    ALWAYS_INLINE void encode_single_hint(size_t position, uint64_t clause_id, BitWriter &out);
 
     [[nodiscard]] uint64_t delta_at(size_t position, uint64_t clause_id) const noexcept;
 };
 
 class HintDecoder {
 public:
-    HintDecoder(const HintParams &params, const CacheParams &cache, const HuffmanModel::Config &huffman);
+    explicit HintDecoder(const Params &params);
 
-    void decode(uint64_t clause_id, RecencyCache &clause_id_cache, BitReader &in, std::vector<ClauseId> &out);
+    void decode(uint64_t clause_id, BitReader &in, std::vector<ClauseId> &out);
+
+    void note_import(ClauseId id);
+
+    void note_delete(std::span<const ClauseId> ids);
 
 private:
     using Coding = HintCoding<HuffmanDecoder, MatchDecoder>;
 
     Coding coding_;
+    RecencyCache clause_id_cache_;
     std::vector<uint64_t> scratch_hints_;
     std::vector<uint64_t> scratch_hints_to_cache_;
 
-    [[nodiscard]] uint64_t decode_hint_by_rank(uint32_t bucket, RecencyCache &clause_id_cache, BitReader &in);
+    [[nodiscard]] uint64_t decode_hint_by_rank(uint32_t bucket, BitReader &in);
 
-    [[nodiscard]] uint64_t decode_hint_by_delta(uint32_t bucket, uint64_t clause_id, RecencyCache &clause_id_cache,
-                                                BitReader &in);
+    [[nodiscard]] uint64_t decode_hint_by_delta(uint32_t bucket, uint64_t clause_id, BitReader &in);
 };

@@ -1,17 +1,22 @@
 #pragma once
 
-#include "ByteReader.hpp"
+#include <cstdint>
+#include <span>
+
 #include "error.hpp"
 
+/// Bits, most significant first, read from memory.
 class BitReader {
 public:
     static constexpr unsigned kMinPeekBits = 32;
 
-    explicit BitReader(ByteReader &in) noexcept;
+    BitReader() = default;
 
     BitReader(const BitReader &) = delete;
 
     BitReader &operator=(const BitReader &) = delete;
+
+    void reset(std::span<const uint8_t> bytes) noexcept;
 
     uint32_t get_bit();
 
@@ -38,7 +43,8 @@ private:
     static constexpr unsigned kBufferBits = 64;
     static constexpr unsigned kRefillLimit = kBufferBits - 8;
 
-    ByteReader &in_;
+    const uint8_t *next_byte_ = nullptr;
+    const uint8_t *end_ = nullptr;
     uint64_t buf_ = 0;
     unsigned cnt_ = 0;
 

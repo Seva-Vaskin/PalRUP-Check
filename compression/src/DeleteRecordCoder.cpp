@@ -6,7 +6,7 @@ DeleteRecordEncoder::DeleteRecordEncoder(const Params &params)
     : state_(params.delete_record, params.thread_count, params.huffman) {
 }
 
-void DeleteRecordEncoder::encode(const DeleteRecord &record, RecencyCache &cache, BitWriter &out) {
+void DeleteRecordEncoder::encode(const DeleteRecord &record, BitWriter &out) {
     if (record.ids.size() > Params::kMaxListLength) {
         throw OperationError("delete encoder: Delete has more than kMaxListLength ids");
     }
@@ -53,17 +53,13 @@ void DeleteRecordEncoder::encode(const DeleteRecord &record, RecencyCache &cache
         }
     }
     state_.gaps_and_threads_coder.encode(state_.end, out);
-
-    for (const ClauseId id: record.ids) {
-        cache.remove(id.value);
-    }
 }
 
 DeleteRecordDecoder::DeleteRecordDecoder(const Params &params)
     : state_(params.delete_record, params.thread_count, params.huffman) {
 }
 
-void DeleteRecordDecoder::decode(BitReader &in, RecencyCache &cache, DeleteRecord &out) {
+void DeleteRecordDecoder::decode(BitReader &in, DeleteRecord &out) {
     out.ids.clear();
     uint64_t prev_first = 0;
     uint64_t thread = 0;
@@ -75,9 +71,6 @@ void DeleteRecordDecoder::decode(BitReader &in, RecencyCache &cache, DeleteRecor
 
         if (symbol == state_.end) {
             // END
-            for (const ClauseId id: out.ids) {
-                cache.remove(id.value);
-            }
             return;
         }
         if (symbol < state_.thread_count) {

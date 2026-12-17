@@ -7,7 +7,11 @@ void BitReader::throw_end_of_stream() {
     throw OperationError("bit stream: unexpected end of stream");
 }
 
-BitReader::BitReader(ByteReader &in) noexcept: in_(in) {
+void BitReader::reset(const std::span<const uint8_t> bytes) noexcept {
+    next_byte_ = bytes.data();
+    end_ = bytes.data() + bytes.size();
+    buf_ = 0;
+    cnt_ = 0;
 }
 
 uint32_t BitReader::get_bit() {
@@ -46,10 +50,9 @@ uint64_t BitReader::get_bits(const unsigned count) {
 
 void BitReader::refill() noexcept {
     CHECK(cnt_ <= kRefillLimit);
-    const std::span<const uint8_t> bytes = in_.buffer();
-    if (bytes.size() >= 8) [[likely]] {
+    if (end_ - next_byte_ >= 8) [[likely]] {
         uint64_t word;
-        std::memcpy(&word, bytes.data(), 8);
+        std::memcpy(&word, next_byte_, 8);
         if constexpr (std::endian::native == std::endian::little) {
             word = std::byteswap(word);
         }
@@ -57,15 +60,11 @@ void BitReader::refill() noexcept {
         const unsigned taken = free_bits / 8 * 8;
         buf_ |= (word >> (kBufferBits - taken)) << (free_bits - taken);
         cnt_ += taken;
-        in_.consume(taken / 8);
+        next_byte_ += taken / 8;
         return;
     }
-    while (cnt_ <= kRefillLimit) {
-        const int c = in_.get();
-        if (c == EOF) {
-            return;
-        }
-        buf_ |= static_cast<uint64_t>(c) << (kRefillLimit - cnt_);
+    while (cnt_ <= kRefillLimit && next_byte_ != end_) {
+        buf_ |= static_cast<uint64_t>(*next_byte_++) << (kRefillLimit - cnt_);
         cnt_ += 8;
     }
 }
