@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <type_traits>
 #include <variant>
 #include <vector>
 
@@ -15,8 +16,6 @@ struct vg_reader {
     }
 
     PalRupDecompressor decompressor;
-    std::vector<int32_t> literals;
-    std::vector<uint64_t> clause_ids;
 };
 
 namespace {
@@ -25,42 +24,38 @@ namespace {
         std::exit(EXIT_FAILURE);
     }
 
-    void copy_literals(const std::vector<Literal> &from, std::vector<int32_t> &to) {
-        to.resize(from.size());
-        for (size_t position = 0; position < from.size(); ++position) {
-            to[position] = from[position].value;
-        }
+    static_assert(std::is_standard_layout_v<Literal> && sizeof(Literal) == sizeof(int32_t));
+    static_assert(std::is_standard_layout_v<ClauseId> && sizeof(ClauseId) == sizeof(uint64_t));
+
+    [[nodiscard]] int32_t *values(const std::vector<Literal> &literals) {
+        return const_cast<int32_t *>(reinterpret_cast<const int32_t *>(literals.data()));
     }
 
-    void copy_clause_ids(const std::vector<ClauseId> &from, std::vector<uint64_t> &to) {
-        to.resize(from.size());
-        for (size_t position = 0; position < from.size(); ++position) {
-            to[position] = from[position].value;
-        }
+    [[nodiscard]] uint64_t *values(const std::vector<ClauseId> &ids) {
+        return const_cast<uint64_t *>(reinterpret_cast<const uint64_t *>(ids.data()));
     }
 
-    void fill(const AddRecord &add, vg_reader &reader, vg_record &out) {
-        copy_literals(add.literals, reader.literals);
-        copy_clause_ids(add.hints, reader.clause_ids);
+    [[nodiscard]] uint32_t length(const auto &list) {
+        return static_cast<uint32_t>(list.size());
+    }
+
+    void fill(const AddRecord &add, vg_record &out) {
         out = {.kind = VG_ADD, .clause_id = add.id.value,
-               .literals = reader.literals.data(), .nb_literals = static_cast<uint32_t>(reader.literals.size()),
-               .hints = reader.clause_ids.data(), .nb_hints = static_cast<uint32_t>(reader.clause_ids.size()),
+               .literals = values(add.literals), .nb_literals = length(add.literals),
+               .hints = values(add.hints), .nb_hints = length(add.hints),
                .deleted_ids = nullptr, .nb_deleted_ids = 0};
     }
 
-    void fill(const ImportRecord &import, vg_reader &reader, vg_record &out) {
-        copy_literals(import.literals, reader.literals);
+    void fill(const ImportRecord &import, vg_record &out) {
         out = {.kind = VG_IMPORT, .clause_id = import.id.value,
-               .literals = reader.literals.data(), .nb_literals = static_cast<uint32_t>(reader.literals.size()),
+               .literals = values(import.literals), .nb_literals = length(import.literals),
                .hints = nullptr, .nb_hints = 0, .deleted_ids = nullptr, .nb_deleted_ids = 0};
     }
 
-    void fill(const DeleteRecord &deletion, vg_reader &reader, vg_record &out) {
-        copy_clause_ids(deletion.ids, reader.clause_ids);
+    void fill(const DeleteRecord &deletion, vg_record &out) {
         out = {.kind = VG_DELETE, .clause_id = 0,
                .literals = nullptr, .nb_literals = 0, .hints = nullptr, .nb_hints = 0,
-               .deleted_ids = reader.clause_ids.data(),
-               .nb_deleted_ids = static_cast<uint32_t>(reader.clause_ids.size())};
+               .deleted_ids = values(deletion.ids), .nb_deleted_ids = length(deletion.ids)};
     }
 }
 
@@ -80,7 +75,7 @@ extern "C" bool vg_reader_next(vg_reader *reader, vg_record *record) {
         if (decoded == nullptr) {
             return false;
         }
-        std::visit([reader, record](const auto &r) { fill(r, *reader, *record); }, *decoded);
+        std::visit([record](const auto &r) { fill(r, *record); }, *decoded);
         return true;
     } catch (const std::exception &e) {
         exit_with_error(e.what());
