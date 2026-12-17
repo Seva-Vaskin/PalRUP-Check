@@ -58,7 +58,7 @@ private:
         void renumber_stamps();
     };
 
-    static constexpr uint32_t kMaxDeferredMoves = 16;
+    static constexpr uint32_t kMaxDeferredMoves = 8;
 
     StampOrder stamp_order_;
     /// deferred move m took the slot deferred_slots_[m] from rank deferred_ranks_[m] to rank 0; oldest first
