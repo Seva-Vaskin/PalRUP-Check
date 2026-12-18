@@ -4,6 +4,7 @@
 
 #include <span>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 
@@ -79,8 +80,12 @@ public:
 
     explicit LZWindow(const Config &config);
 
-    /// candidates in increasing length, so the last one is the longest
-    [[nodiscard]] std::span<Match> find_matches(std::span<const uint64_t> tokens, std::span<Match> output) const;
+    /// chain_heads[position] = newest window position whose token pair hashes like tokens [position, position + 2)
+    void find_chain_heads(std::span<const uint64_t> tokens, std::vector<uint64_t> &chain_heads) const;
+
+    /// chain_head = find_chain_heads(tokens)[0]
+    [[nodiscard]] std::optional<Match> longest_match_in_chain(std::span<const uint64_t> tokens,
+                                                              uint64_t chain_head) const;
 
     void insert(std::span<const uint64_t> tokens);
 
@@ -100,8 +105,6 @@ private:
     /// false only if the candidate at position matches at most length tokens
     [[nodiscard]] bool may_match_beyond(uint64_t position, std::span<const uint64_t> tokens, uint32_t length,
                                         uint64_t length_limit) const;
-
-    [[nodiscard]] uint64_t chain_head(std::span<const uint64_t> tokens) const noexcept;
 
     [[nodiscard]] uint64_t previous_in_chain(uint64_t position) const noexcept;
 

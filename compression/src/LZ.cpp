@@ -126,8 +126,11 @@ bool LZWindow::may_match_beyond(const uint64_t position, const std::span<const u
     return length < length_limit && history_.token(position + length) == tokens[length];
 }
 
-uint64_t LZWindow::chain_head(const std::span<const uint64_t> tokens) const noexcept {
-    return head_[hash2(tokens[0], tokens[1]) & hash_mask_];
+void LZWindow::find_chain_heads(const std::span<const uint64_t> tokens, std::vector<uint64_t> &chain_heads) const {
+    chain_heads.resize(tokens.size() < MIN_MATCH ? 0 : tokens.size() - 1);
+    for (size_t position = 0; position < chain_heads.size(); ++position) {
+        chain_heads[position] = head_[hash2(tokens[position], tokens[position + 1]) & hash_mask_];
+    }
 }
 
 uint64_t LZWindow::previous_in_chain(const uint64_t position) const noexcept {
@@ -142,18 +145,17 @@ LZWindow::LZWindow(const Config &config) : config_(check_config(config)),
                                            prev_(1u << config.window_log) {
 }
 
-std::span<LZWindow::Match> LZWindow::find_matches(std::span<const uint64_t> tokens, std::span<Match> output) const {
-    if (tokens.size() < MIN_MATCH || output.empty()) {
-        return output.first(0);
-    }
+std::optional<LZWindow::Match> LZWindow::longest_match_in_chain(const std::span<const uint64_t> tokens,
+                                                                const uint64_t chain_head) const {
+    DEBUG_CHECK(tokens.size() >= MIN_MATCH);
 
     const uint64_t window_size = history_.capacity();
     const uint64_t length_limit = std::min<uint64_t>(config_.max_match, tokens.size());
 
-    uint32_t match_count = 0;
+    std::optional<Match> longest;
     uint32_t best_length = MIN_MATCH - 1;
 
-    uint64_t position = chain_head(tokens);
+    uint64_t position = chain_head;
 
     for (uint32_t probe = 0; probe < config_.max_search_depth; probe++) {
         if (position == NO_POSITION) break;
@@ -166,9 +168,7 @@ std::span<LZWindow::Match> LZWindow::find_matches(std::span<const uint64_t> toke
             const uint32_t length = match_length(position, tokens, limit);
             if (length > best_length) {
                 best_length = length;
-                CHECK(match_count < output.size());
-
-                output[match_count++] = Match{.length = length, .distance = static_cast<uint32_t>(distance)};
+                longest = Match{.length = length, .distance = static_cast<uint32_t>(distance)};
                 if (length >= config_.nice_match || length >= length_limit) break;
             }
         }
@@ -178,7 +178,7 @@ std::span<LZWindow::Match> LZWindow::find_matches(std::span<const uint64_t> toke
         position = previous;
     }
 
-    return output.first(match_count);
+    return longest;
 }
 
 

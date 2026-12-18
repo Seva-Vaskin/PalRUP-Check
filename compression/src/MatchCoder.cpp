@@ -6,23 +6,22 @@
 
 MatchEncoder::MatchEncoder(const LZParams &params, const HuffmanModel::Config &huffman)
     : state_(params, huffman),
-      window_(params.window),
-      scratch_candidates_(params.window.max_search_depth) {
+      window_(params.window) {
 }
 
 void MatchEncoder::begin_list(const std::span<const uint64_t> tokens) {
     DEBUG_CHECK(!list_open_);
     list_open_ = true;
     tokens_ = tokens;
+    window_.find_chain_heads(tokens, chain_heads_);
 }
 
 std::optional<LZWindow::Match> MatchEncoder::longest_match_at(const size_t position) const {
     DEBUG_CHECK(list_open_);
-    const auto candidates = window_.find_matches(tokens_.subspan(position), scratch_candidates_);
-    if (candidates.empty()) {
+    if (position >= chain_heads_.size()) {
         return std::nullopt;
     }
-    return candidates.back();
+    return window_.longest_match_in_chain(tokens_.subspan(position), chain_heads_[position]);
 }
 
 void MatchEncoder::encode(const LZWindow::Match match, HuffmanEncoder &coder, BitWriter &out) {

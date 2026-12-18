@@ -41,10 +41,10 @@ public:
 private:
     MatchState<HuffmanEncoder> state_;
     LZWindow window_;
-    mutable std::vector<LZWindow::Match> scratch_candidates_;
 
     bool list_open_ = false;
     std::span<const uint64_t> tokens_;
+    std::vector<uint64_t> chain_heads_;
 };
 
 class MatchDecoder {
