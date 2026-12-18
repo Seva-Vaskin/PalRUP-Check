@@ -18,11 +18,31 @@
 #undef TYPED
 #undef TYPE
 
+#define DECODED_BATCH_MAX_RECORDS (1u << 16)
+#define DECODED_BATCH_MAX_NUMBERS (1u << 20)    // literals and ids together
+
+// a record of a batch; its literals and ids are ranges of the arrays of the batch
+struct decoded_record {
+    char kind;
+    u64 id;
+    u64 lits_start, nb_lits;
+    u64 ids_start, nb_ids;
+};
+
+struct decoded_batch {
+    vg_reader* decoder;
+    struct decoded_record* records;
+    u64 nb_records;
+    u64 next_record;
+    struct int_vec* lits;
+    struct u64_vec* ids;
+};
+
 struct fragment_reader {
     bool drup;
     bool skip_hints;
-    struct file_reader* file;   // plain fragment
-    vg_reader* compressed;      // compressed fragment
+    struct file_reader* file;           // plain fragment
+    struct decoded_batch* compressed;   // compressed fragment
     struct int_vec* lits;
     struct u64_vec* ids;
     struct fragment_record record;
@@ -36,6 +56,62 @@ static bool has_suffix(const char* str, const char* suffix) {
     return str_len >= suffix_len && !strcmp(str + str_len - suffix_len, suffix);
 }
 
+static struct decoded_batch* decoded_batch_init(FILE* file, bool skip_hints) {
+    struct decoded_batch* batch = palrup_utils_calloc(1, sizeof(struct decoded_batch));
+    batch->decoder = vg_reader_init(file, skip_hints);
+    batch->records = palrup_utils_malloc(DECODED_BATCH_MAX_RECORDS * sizeof(struct decoded_record));
+    batch->lits = int_vec_init(1024);
+    batch->ids = u64_vec_init(1024);
+    return batch;
+}
+
+static void decoded_batch_free(struct decoded_batch* batch) {
+    vg_reader_end(batch->decoder);
+    free(batch->records);
+    int_vec_free(batch->lits);
+    u64_vec_free(batch->ids);
+    free(batch);
+}
+
+static void append_ints(struct int_vec* vec, const int32_t* values, u64 count) {
+    if (vec->size + count > vec->capacity) int_vec_reserve(vec, 2 * (vec->size + count));
+    if (count) memcpy(vec->data + vec->size, values, count * sizeof(int));
+    vec->size += count;
+}
+
+static void append_u64s(struct u64_vec* vec, const uint64_t* values, u64 count) {
+    if (vec->size + count > vec->capacity) u64_vec_reserve(vec, 2 * (vec->size + count));
+    if (count) memcpy(vec->data + vec->size, values, count * sizeof(u64));
+    vec->size += count;
+}
+
+/// decodes the next records into the batch until it is full; false if the fragment has no more records
+static bool decoded_batch_fill(struct decoded_batch* batch) {
+    batch->nb_records = 0;
+    batch->next_record = 0;
+    batch->lits->size = 0;
+    batch->ids->size = 0;
+    vg_record decoded;
+    while (batch->nb_records < DECODED_BATCH_MAX_RECORDS
+           && batch->lits->size + batch->ids->size < DECODED_BATCH_MAX_NUMBERS
+           && vg_reader_next(batch->decoder, &decoded)) {
+        bool deletion = decoded.kind == VG_DELETE;
+        const uint64_t* ids = deletion ? decoded.deleted_ids : decoded.hints;
+        u64 nb_ids = deletion ? decoded.nb_deleted_ids : decoded.nb_hints;
+        batch->records[batch->nb_records++] = (struct decoded_record){
+            .kind = (char)decoded.kind,
+            .id = decoded.clause_id,
+            .lits_start = batch->lits->size,
+            .nb_lits = decoded.nb_literals,
+            .ids_start = batch->ids->size,
+            .nb_ids = nb_ids,
+        };
+        append_ints(batch->lits, decoded.literals, decoded.nb_literals);
+        append_u64s(batch->ids, ids, nb_ids);
+    }
+    return batch->nb_records > 0;
+}
+
 fragment_reader* fragment_reader_open(const char* path, bool drup, bool skip_hints, u64 buffer_size_bytes) {
     bool compressed = has_suffix(path, COMPRESSED_FRAGMENT_SUFFIX);
     COND_ERR(compressed && drup, "Compressed DRUP fragments are not supported: %s", path);
@@ -45,7 +121,7 @@ fragment_reader* fragment_reader_open(const char* path, bool drup, bool skip_hin
     reader->drup = drup;
     reader->skip_hints = skip_hints;
     if (compressed) {
-        reader->compressed = vg_reader_init(file, skip_hints);
+        reader->compressed = decoded_batch_init(file, skip_hints);
     } else {
         reader->file = file_reader_init(buffer_size_bytes, file, 0);
         reader->lits = int_vec_init(1);
@@ -68,7 +144,7 @@ fragment_reader* fragment_reader_open_plain_or_compressed(const char* path, bool
 
 void fragment_reader_end(fragment_reader* reader) {
     if (reader->compressed) {
-        vg_reader_end(reader->compressed);
+        decoded_batch_free(reader->compressed);
     } else {
         file_reader_end(reader->file);
         int_vec_free(reader->lits);
@@ -119,21 +195,24 @@ static void skip_ids(fragment_reader* reader) {
 }
 
 static void load_compressed_record(fragment_reader* reader) {
-    vg_record compressed;
-    if (!vg_reader_next(reader->compressed, &compressed)) {
+    struct decoded_batch* batch = reader->compressed;
+    if (batch->next_record == batch->nb_records && !decoded_batch_fill(batch)) {
         reader->end_reached = true;
         return;
     }
-    // int32_t and uint64_t arrays are int and u64 arrays on the 64-bit Linux the checker runs on
+    const struct decoded_record* decoded = &batch->records[batch->next_record++];
+    int* lits = batch->lits->data + decoded->lits_start;
+    u64* ids = batch->ids->data + decoded->ids_start;
+    bool deletion = decoded->kind == TRUSTED_CHK_CLS_DELETE;
     reader->record = (struct fragment_record){
-        .kind = (char)compressed.kind,
-        .id = compressed.clause_id,
-        .lits = (int*)compressed.literals,
-        .nb_lits = compressed.nb_literals,
-        .hints = (u64*)compressed.hints,
-        .nb_hints = compressed.nb_hints,
-        .deleted_ids = (u64*)compressed.deleted_ids,
-        .nb_deleted_ids = compressed.nb_deleted_ids,
+        .kind = decoded->kind,
+        .id = decoded->id,
+        .lits = lits,
+        .nb_lits = decoded->nb_lits,
+        .hints = deletion ? NULL : ids,
+        .nb_hints = deletion ? 0 : decoded->nb_ids,
+        .deleted_ids = deletion ? ids : NULL,
+        .nb_deleted_ids = deletion ? decoded->nb_ids : 0,
     };
 }
 
