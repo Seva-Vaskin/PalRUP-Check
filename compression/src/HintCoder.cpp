@@ -31,6 +31,7 @@ HintEncoder::HintEncoder(const Params &params)
 
 void HintEncoder::encode(const std::span<const ClauseId> hints, const uint64_t clause_id, BitWriter &out) {
     load_hints(hints);
+    clause_id_cache_.find_slots(scratch_hints_, scratch_hint_slots_);
     coding_.match_coder.begin_list(scratch_hints_);
 
     scratch_hints_to_cache_.clear();
@@ -76,14 +77,15 @@ void HintEncoder::load_hints(const std::span<const ClauseId> hints) {
 void HintEncoder::encode_single_hint(const size_t position, const uint64_t clause_id, BitWriter &out) {
     const uint64_t hint = scratch_hints_[position];
     const uint64_t delta = delta_at(position, clause_id);
-    const auto cache_rank = clause_id_cache_.rank_then_make_most_recent(hint);
-    if (!cache_rank) {
+    const uint32_t slot = scratch_hint_slots_[position];
+    if (slot == RecencyCache::kNotCached) {
         coding_.encode_value(position, delta, out);
         scratch_hints_to_cache_.push_back(hint);
         return;
     }
-    if (coding_.should_use_hit(position, delta, *cache_rank)) {
-        coding_.encode_hit(position, *cache_rank, out);
+    const uint32_t cache_rank = clause_id_cache_.rank_then_make_most_recent_at_slot(slot);
+    if (coding_.should_use_hit(position, delta, cache_rank)) {
+        coding_.encode_hit(position, cache_rank, out);
     } else {
         coding_.encode_value(position, delta, out);
     }

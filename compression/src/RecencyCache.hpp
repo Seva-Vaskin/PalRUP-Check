@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "CountingBitset.hpp"
@@ -126,8 +127,13 @@ public:
 
     [[nodiscard]] uint64_t key_at_rank(uint32_t rank) const;
 
-    /// nullopt if key is not cached
-    [[nodiscard]] std::optional<uint32_t> rank_then_make_most_recent(uint64_t key);
+    static constexpr uint32_t kNotCached = UINT32_MAX;
+
+    /// slots[i] = slot of keys[i], kNotCached if it is not cached
+    void find_slots(std::span<const uint64_t> keys, std::vector<uint32_t> &slots) const;
+
+    /// the rank of the key in slot; then it is the most recent
+    [[nodiscard]] uint32_t rank_then_make_most_recent_at_slot(uint32_t slot);
 
     [[nodiscard]] uint64_t make_most_recent_at_rank(uint32_t rank);
 

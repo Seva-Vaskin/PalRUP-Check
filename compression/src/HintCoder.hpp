@@ -41,6 +41,7 @@ private:
     Coding coding_;
     RecencyCache clause_id_cache_;
     std::vector<uint64_t> scratch_hints_;
+    std::vector<uint32_t> scratch_hint_slots_;
     std::vector<uint64_t> scratch_hints_to_cache_;
 
     void load_hints(std::span<const ClauseId> hints);

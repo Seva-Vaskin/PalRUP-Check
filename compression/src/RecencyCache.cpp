@@ -238,13 +238,16 @@ uint64_t RecencyCache::key_at_rank(const uint32_t rank) const {
     return key_slot_map_.key_of(ranking_.slot_at_rank(rank));
 }
 
-std::optional<uint32_t> RecencyCache::rank_then_make_most_recent(const uint64_t key) {
-    const auto slot = key_slot_map_.find(key);
-    if (!slot) {
-        return std::nullopt;
+void RecencyCache::find_slots(const std::span<const uint64_t> keys, std::vector<uint32_t> &slots) const {
+    slots.resize(keys.size());
+    for (size_t index = 0; index < keys.size(); ++index) {
+        slots[index] = key_slot_map_.find(keys[index]).value_or(kNotCached);
     }
-    const uint32_t rank = ranking_.rank_of(*slot);
-    ranking_.make_most_recent(*slot);
+}
+
+uint32_t RecencyCache::rank_then_make_most_recent_at_slot(const uint32_t slot) {
+    const uint32_t rank = ranking_.rank_of(slot);
+    ranking_.make_most_recent(slot);
     return rank;
 }
 
